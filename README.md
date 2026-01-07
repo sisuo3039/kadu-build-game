@@ -49,6 +49,10 @@ npm run dev
 
 The game will be available at `http://localhost:3000`
 
+### Live Demo
+
+**https://kadu-build-game-o4bzaktxra-uc.a.run.app**
+
 ### Docker
 
 ```bash

@@ -1,4 +1,4 @@
-FROM node:22-slim
+FROM node:20-slim
 
 WORKDIR /app
 
@@ -24,5 +24,5 @@ ENV NODE_ENV=production
 # Expose port (Cloud Run uses PORT env var)
 EXPOSE 8080
 
-# Start server with experimental strip-types
-CMD ["node", "--experimental-strip-types", "server.ts"]
+# Start server using tsx (handles TypeScript properly)
+CMD ["npx", "tsx", "server.ts"]
