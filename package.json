@@ -1,0 +1,25 @@
+{
+  "name": "kadu-build-game",
+  "version": "1.0.0",
+  "description": "Kid-friendly web game that generates buildable 3D models using Kadu-like pieces",
+  "type": "module",
+  "main": "server.ts",
+  "scripts": {
+    "start": "node --experimental-strip-types server.ts",
+    "start:tsx": "tsx server.ts",
+    "dev": "tsx --watch server.ts"
+  },
+  "dependencies": {
+    "better-sqlite3": "^11.6.0",
+    "express": "^4.21.1"
+  },
+  "devDependencies": {
+    "@types/better-sqlite3": "^7.6.11",
+    "@types/express": "^5.0.0",
+    "@types/node": "^22.9.0",
+    "tsx": "^4.21.0"
+  },
+  "engines": {
+    "node": ">=20.0.0"
+  }
+}

@@ -1,0 +1,1027 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Kadu Build Game</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://unpkg.com/three@0.160.0/build/three.module.js",
+        "three/addons/": "https://unpkg.com/three@0.160.0/examples/jsm/"
+      }
+    }
+  </script>
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=Fredoka+One&family=Nunito:wght@400;600;700&display=swap');
+    body { font-family: 'Nunito', sans-serif; margin: 0; }
+    h1, h2, h3, .title { font-family: 'Fredoka One', cursive; }
+    #canvas-container { width: 100%; height: 100%; }
+    canvas { display: block; }
+    .btn-primary {
+      background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+      transition: transform 0.2s, box-shadow 0.2s;
+    }
+    .btn-primary:hover { transform: translateY(-2px); box-shadow: 0 10px 20px rgba(102, 126, 234, 0.3); }
+    .btn-secondary { background: linear-gradient(135deg, #f093fb 0%, #f5576c 100%); }
+    .btn-success { background: linear-gradient(135deg, #4facfe 0%, #00f2fe 100%); }
+    .card { background: rgba(255, 255, 255, 0.95); backdrop-filter: blur(10px); }
+    .difficulty-btn { transition: all 0.3s; }
+    .difficulty-btn.active { transform: scale(1.1); box-shadow: 0 0 20px rgba(255, 255, 255, 0.5); }
+    .piece-count { background: linear-gradient(135deg, #fa709a 0%, #fee140 100%); -webkit-background-clip: text; -webkit-text-fill-color: transparent; }
+  </style>
+</head>
+<body class="bg-gradient-to-br from-cyan-400 via-purple-400 to-pink-400 min-h-screen">
+  <div class="container mx-auto px-4 py-6">
+    <header class="text-center mb-6">
+      <h1 class="text-5xl text-white drop-shadow-lg mb-2">Kadu Build Game</h1>
+      <p class="text-white/80 text-lg">One simple shape, infinite possibilities!</p>
+    </header>
+
+    <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+      <!-- Left Panel -->
+      <div class="space-y-4">
+        <div class="card rounded-3xl p-6 shadow-xl">
+          <h2 class="text-2xl text-purple-600 mb-4">Create Your Build</h2>
+          <div class="mb-4">
+            <label class="block text-gray-600 mb-2 font-semibold">What do you want to build?</label>
+            <input type="text" id="prompt" placeholder="deer, cat, rocket..."
+              class="w-full px-4 py-3 rounded-xl border-2 border-purple-200 focus:border-purple-400 focus:outline-none text-lg">
+            <button id="surprise-btn" class="mt-2 text-purple-500 hover:text-purple-700 font-semibold">✨ Surprise me!</button>
+          </div>
+          <div class="mb-4">
+            <label class="block text-gray-600 mb-2 font-semibold">Difficulty</label>
+            <div class="flex gap-2">
+              <button data-difficulty="easy" class="difficulty-btn flex-1 py-3 rounded-xl bg-green-400 text-white font-bold active">Easy</button>
+              <button data-difficulty="medium" class="difficulty-btn flex-1 py-3 rounded-xl bg-yellow-400 text-white font-bold">Medium</button>
+              <button data-difficulty="hard" class="difficulty-btn flex-1 py-3 rounded-xl bg-red-400 text-white font-bold">Hard</button>
+            </div>
+          </div>
+          <button id="generate-btn" class="btn-primary w-full py-4 rounded-xl text-white text-xl font-bold">
+            <span id="generate-text">🚀 Generate!</span>
+            <span id="generate-loading" style="display: none;">⏳ Generating...</span>
+          </button>
+        </div>
+
+        <div class="card rounded-3xl p-6 shadow-xl" id="stats-card" style="display: none;">
+          <h2 class="text-2xl text-purple-600 mb-3">Model Stats</h2>
+          <div class="grid grid-cols-2 gap-4">
+            <div class="text-center p-3 bg-purple-50 rounded-xl">
+              <div class="piece-count text-3xl font-bold" id="piece-count">0</div>
+              <div class="text-gray-500 text-sm">Pieces</div>
+            </div>
+            <div class="text-center p-3 bg-blue-50 rounded-xl">
+              <div class="text-3xl font-bold text-blue-500" id="bbox-size">0</div>
+              <div class="text-gray-500 text-sm">Size</div>
+            </div>
+          </div>
+          <div id="ai-badge" class="mt-3 text-center text-sm text-purple-500 hidden">✨ AI Generated</div>
+          <button id="save-btn" class="btn-secondary w-full py-3 rounded-xl text-white font-bold mt-4">💾 Save Design</button>
+        </div>
+
+      </div>
+
+      <!-- Center: 3D Viewer (spans 2 columns for bigger display) -->
+      <div class="lg:col-span-2">
+        <div class="card rounded-3xl shadow-xl overflow-hidden" style="height: 600px;">
+          <div id="canvas-container" class="relative w-full h-full">
+            <div id="loading" class="absolute inset-0 flex items-center justify-center bg-white/80 z-10" style="display: none;">
+              <div class="text-2xl text-purple-500">Building... 🔨</div>
+            </div>
+          </div>
+        </div>
+        <div class="flex justify-center gap-3 mt-4">
+          <button id="reset-view" class="px-6 py-2 bg-white/80 rounded-full text-purple-600 font-semibold shadow hover:bg-white">🔄 Reset View</button>
+          <button id="toggle-wireframe" class="px-6 py-2 bg-white/80 rounded-full text-purple-600 font-semibold shadow hover:bg-white">📐 Wireframe</button>
+          <button id="export-btn" class="px-6 py-2 bg-white/80 rounded-full text-purple-600 font-semibold shadow hover:bg-white">📷 Export PNG</button>
+        </div>
+      </div>
+
+      <!-- Right Panel -->
+      <div class="space-y-4">
+        <div class="card rounded-3xl p-6 shadow-xl" id="assembly-card" style="display: none;">
+          <h2 class="text-2xl text-purple-600 mb-4">Assembly Mode</h2>
+          <div class="mb-4">
+            <div class="flex justify-between text-sm text-gray-500 mb-1">
+              <span>Step <span id="current-step">0</span> of <span id="total-steps">0</span></span>
+              <span id="step-percent">0%</span>
+            </div>
+            <div class="h-3 bg-gray-200 rounded-full overflow-hidden">
+              <div id="progress-bar" class="h-full bg-gradient-to-r from-purple-400 to-pink-400 transition-all duration-300" style="width: 0%"></div>
+            </div>
+          </div>
+          <div class="flex justify-center gap-2 mb-4">
+            <button id="restart-btn" class="p-3 bg-gray-100 rounded-xl hover:bg-gray-200"><span class="text-2xl">⏮️</span></button>
+            <button id="step-back-btn" class="p-3 bg-gray-100 rounded-xl hover:bg-gray-200"><span class="text-2xl">⏪</span></button>
+            <button id="play-btn" class="p-4 bg-purple-500 rounded-xl hover:bg-purple-600 text-white"><span class="text-3xl" id="play-icon">▶️</span></button>
+            <button id="step-forward-btn" class="p-3 bg-gray-100 rounded-xl hover:bg-gray-200"><span class="text-2xl">⏩</span></button>
+            <button id="skip-end-btn" class="p-3 bg-gray-100 rounded-xl hover:bg-gray-200"><span class="text-2xl">⏭️</span></button>
+          </div>
+          <div class="mb-2">
+            <div class="flex justify-between items-center">
+              <label class="text-sm text-gray-500">Speed</label>
+              <span id="speed-value" class="text-sm font-semibold text-purple-600">5x</span>
+            </div>
+            <input type="range" id="speed-slider" min="1" max="10" value="5" class="w-full">
+          </div>
+        </div>
+
+      </div>
+    </div>
+  </div>
+
+  <script type="module">
+    import * as THREE from 'three';
+    import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+
+    // State
+    let currentDesign = null;
+    let currentStep = 0;
+    let isPlaying = false;
+    let playInterval = null;
+    let difficulty = 'easy';
+    let timerState = 'idle';
+    let timerStart = 0;
+    let timerElapsed = 0;
+    let timerInterval = null;
+    let wireframeMode = false;
+
+    // Three.js
+    let scene, camera, renderer, controls;
+    let pieceMeshes = [];
+    const cellSize = 1.0;
+
+    // Kadu colors matching the real toy
+    const KADU_COLORS = {
+      yellow: 0xFFD93D,
+      orange: 0xE8941A,
+      pink: 0xFF6B9D,
+      green: 0x6BCB77,
+      blue: 0x4D96FF,
+      purple: 0x9B59B6,
+      cyan: 0x00D9FF,
+      red: 0xFF5757,
+      white: 0xF5F5F5,
+      black: 0x2C2C2C,
+      brown: 0x8B6914,
+      lightBrown: 0xD4A84B,
+    };
+
+    const COLOR_ARRAY = Object.values(KADU_COLORS);
+
+    function initThree() {
+      const container = document.getElementById('canvas-container');
+      const width = container.clientWidth;
+      const height = container.clientHeight || 500;
+
+      scene = new THREE.Scene();
+      scene.background = new THREE.Color(0xf0f4f8);
+
+      camera = new THREE.PerspectiveCamera(45, width / height, 0.1, 1000);
+      camera.position.set(15, 20, 25);
+
+      renderer = new THREE.WebGLRenderer({ antialias: true });
+      renderer.setSize(width, height);
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+      renderer.shadowMap.enabled = true;
+      renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+      renderer.outputColorSpace = THREE.SRGBColorSpace;
+      container.appendChild(renderer.domElement);
+
+      controls = new OrbitControls(camera, renderer.domElement);
+      controls.enableDamping = true;
+      controls.dampingFactor = 0.05;
+      controls.minDistance = 5;
+      controls.maxDistance = 100;
+      // Don't listen to keyboard events - let input fields work
+      // (don't call controls.listenToKeyEvents)
+
+      // Lighting
+      const ambientLight = new THREE.AmbientLight(0xffffff, 0.6);
+      scene.add(ambientLight);
+
+      const mainLight = new THREE.DirectionalLight(0xffffff, 1.0);
+      mainLight.position.set(10, 25, 15);
+      mainLight.castShadow = true;
+      mainLight.shadow.mapSize.width = 2048;
+      mainLight.shadow.mapSize.height = 2048;
+      mainLight.shadow.camera.near = 0.5;
+      mainLight.shadow.camera.far = 80;
+      mainLight.shadow.camera.left = -25;
+      mainLight.shadow.camera.right = 25;
+      mainLight.shadow.camera.top = 25;
+      mainLight.shadow.camera.bottom = -25;
+      scene.add(mainLight);
+
+      const fillLight = new THREE.DirectionalLight(0xffffff, 0.3);
+      fillLight.position.set(-10, 10, -10);
+      scene.add(fillLight);
+
+      // Ground
+      const groundGeo = new THREE.PlaneGeometry(60, 60);
+      const groundMat = new THREE.ShadowMaterial({ opacity: 0.15 });
+      const ground = new THREE.Mesh(groundGeo, groundMat);
+      ground.rotation.x = -Math.PI / 2;
+      ground.position.y = -0.01;
+      ground.receiveShadow = true;
+      scene.add(ground);
+
+      // Grid
+      const grid = new THREE.GridHelper(40, 40, 0xcccccc, 0xe0e0e0);
+      grid.position.y = 0;
+      scene.add(grid);
+
+      animate();
+      handleResize();
+    }
+
+    // Create accurate flat Kadu piece - 2D cross with tabs and star hole
+    function createKaduPieceGeometry() {
+      const shape = new THREE.Shape();
+      const s = cellSize * 0.48; // Half size
+      const tabW = s * 0.4;     // Tab width
+      const tabD = s * 0.25;    // Tab depth (how far tabs extend)
+      const armW = s * 0.55;    // Arm width
+
+      // Create cross shape with interlocking tabs
+      // Start at top-left of top arm
+      shape.moveTo(-armW/2, s);
+
+      // Top arm right side with tab
+      shape.lineTo(-armW/2, armW/2 + tabD);
+      shape.lineTo(-armW/2 - tabW/2, armW/2 + tabD);
+      shape.lineTo(-armW/2 - tabW/2, armW/2);
+
+      // Left arm top
+      shape.lineTo(-s, armW/2);
+
+      // Left arm with tabs
+      shape.lineTo(-s, armW/2 - tabW/2);
+      shape.lineTo(-s - tabD, armW/2 - tabW/2);
+      shape.lineTo(-s - tabD, -armW/2 + tabW/2);
+      shape.lineTo(-s, -armW/2 + tabW/2);
+      shape.lineTo(-s, -armW/2);
+
+      // Bottom-left corner
+      shape.lineTo(-armW/2 - tabW/2, -armW/2);
+      shape.lineTo(-armW/2 - tabW/2, -armW/2 - tabD);
+      shape.lineTo(-armW/2, -armW/2 - tabD);
+      shape.lineTo(-armW/2, -s);
+
+      // Bottom arm
+      shape.lineTo(armW/2, -s);
+
+      // Bottom-right corner
+      shape.lineTo(armW/2, -armW/2 - tabD);
+      shape.lineTo(armW/2 + tabW/2, -armW/2 - tabD);
+      shape.lineTo(armW/2 + tabW/2, -armW/2);
+
+      // Right arm
+      shape.lineTo(s, -armW/2);
+      shape.lineTo(s, -armW/2 + tabW/2);
+      shape.lineTo(s + tabD, -armW/2 + tabW/2);
+      shape.lineTo(s + tabD, armW/2 - tabW/2);
+      shape.lineTo(s, armW/2 - tabW/2);
+      shape.lineTo(s, armW/2);
+
+      // Top-right corner
+      shape.lineTo(armW/2 + tabW/2, armW/2);
+      shape.lineTo(armW/2 + tabW/2, armW/2 + tabD);
+      shape.lineTo(armW/2, armW/2 + tabD);
+      shape.lineTo(armW/2, s);
+
+      // Close back to start
+      shape.lineTo(-armW/2, s);
+
+      // Add star hole in center
+      const starHole = new THREE.Path();
+      const starR = armW * 0.35;
+      const starPoints = 8;
+      for (let i = 0; i < starPoints * 2; i++) {
+        const angle = (i * Math.PI) / starPoints - Math.PI / 2;
+        const r = i % 2 === 0 ? starR : starR * 0.5;
+        const px = Math.cos(angle) * r;
+        const py = Math.sin(angle) * r;
+        if (i === 0) starHole.moveTo(px, py);
+        else starHole.lineTo(px, py);
+      }
+      starHole.closePath();
+      shape.holes.push(starHole);
+
+      // Extrude to give thickness
+      const extrudeSettings = {
+        depth: cellSize * 0.3,
+        bevelEnabled: true,
+        bevelThickness: 0.02,
+        bevelSize: 0.02,
+        bevelSegments: 2
+      };
+
+      const geometry = new THREE.ExtrudeGeometry(shape, extrudeSettings);
+      geometry.rotateX(-Math.PI / 2); // Lay flat by default
+      geometry.translate(0, cellSize * 0.15, 0);
+
+      return geometry;
+    }
+
+    // Kadu piece - flat cross that connects arm-to-arm with neighbors
+    function createSimpleKaduPiece() {
+      const shape = new THREE.Shape();
+      // Piece spans most of the cell so arms touch neighbors
+      const halfSize = cellSize * 0.48; // Arms extend to edges
+      const armWidth = cellSize * 0.22; // Width of each arm
+
+      // Cross shape - arms extend to cell boundaries to connect with neighbors
+      shape.moveTo(-armWidth, halfSize);
+      shape.lineTo(-armWidth, armWidth);
+      shape.lineTo(-halfSize, armWidth);
+      shape.lineTo(-halfSize, -armWidth);
+      shape.lineTo(-armWidth, -armWidth);
+      shape.lineTo(-armWidth, -halfSize);
+      shape.lineTo(armWidth, -halfSize);
+      shape.lineTo(armWidth, -armWidth);
+      shape.lineTo(halfSize, -armWidth);
+      shape.lineTo(halfSize, armWidth);
+      shape.lineTo(armWidth, armWidth);
+      shape.lineTo(armWidth, halfSize);
+      shape.closePath();
+
+      // Star/flower hole in center
+      const hole = new THREE.Path();
+      const holeR = armWidth * 0.4;
+      for (let i = 0; i < 8; i++) {
+        const angle = (i * Math.PI) / 4 - Math.PI / 2;
+        const r = i % 2 === 0 ? holeR : holeR * 0.5;
+        const x = Math.cos(angle) * r;
+        const y = Math.sin(angle) * r;
+        if (i === 0) hole.moveTo(x, y);
+        else hole.lineTo(x, y);
+      }
+      hole.closePath();
+      shape.holes.push(hole);
+
+      const thickness = cellSize * 0.3; // Thicker for better visibility
+      const geo = new THREE.ExtrudeGeometry(shape, {
+        depth: thickness,
+        bevelEnabled: true,
+        bevelThickness: 0.02,
+        bevelSize: 0.02,
+        bevelSegments: 2
+      });
+      // Center the geometry so cross is centered at origin
+      geo.translate(0, 0, -thickness / 2);
+      return geo;
+    }
+
+    let kaduGeometry = null;
+
+    function getKaduGeometry() {
+      if (!kaduGeometry) {
+        kaduGeometry = createSimpleKaduPiece();
+      }
+      return kaduGeometry;
+    }
+
+    function clearPieces() {
+      pieceMeshes.forEach(mesh => {
+        scene.remove(mesh);
+        if (mesh.geometry !== kaduGeometry) mesh.geometry.dispose();
+        mesh.material.dispose();
+      });
+      pieceMeshes = [];
+    }
+
+    // Check if a cell exists in the set
+    function hasCell(cellSet, x, y, z) {
+      return cellSet.has(`${x},${y},${z}`);
+    }
+
+    // Get all exposed faces from a set of cube cells
+    // Each cube has 6 faces, only exposed (not touching neighbor) faces get a piece
+    function getExposedFaces(cells) {
+      const cellSet = new Set(cells.map(c => `${c.x},${c.y},${c.z}`));
+      const faces = [];
+
+      // Cell to color mapping for consistent coloring
+      const cellColors = new Map();
+      cells.forEach(c => cellColors.set(`${c.x},${c.y},${c.z}`, c));
+
+      for (const cell of cells) {
+        const { x, y, z } = cell;
+
+        // Check each of 6 faces - add piece if no neighbor on that side
+        // +X face (right)
+        if (!hasCell(cellSet, x + 1, y, z)) {
+          faces.push({ x, y, z, face: '+x', cell });
+        }
+        // -X face (left)
+        if (!hasCell(cellSet, x - 1, y, z)) {
+          faces.push({ x, y, z, face: '-x', cell });
+        }
+        // +Y face (back)
+        if (!hasCell(cellSet, x, y + 1, z)) {
+          faces.push({ x, y, z, face: '+y', cell });
+        }
+        // -Y face (front)
+        if (!hasCell(cellSet, x, y - 1, z)) {
+          faces.push({ x, y, z, face: '-y', cell });
+        }
+        // +Z face (top)
+        if (!hasCell(cellSet, x, y, z + 1)) {
+          faces.push({ x, y, z, face: '+z', cell });
+        }
+        // -Z face (bottom)
+        if (!hasCell(cellSet, x, y, z - 1)) {
+          faces.push({ x, y, z, face: '-z', cell });
+        }
+      }
+
+      return faces;
+    }
+
+    function renderDesign(design, stepCount = null) {
+      clearPieces();
+
+      const cells = stepCount !== null ? design.steps.slice(0, stepCount) : design.cells;
+      if (cells.length === 0) return;
+
+      const geo = getKaduGeometry();
+
+      // Cache color scheme and maxZ for performance (avoid recalculating per piece)
+      const colorScheme = design._cachedColorScheme || (design._cachedColorScheme = getColorScheme(design.prompt));
+      const cachedMaxZ = design._cachedMaxZ || (design._cachedMaxZ = Math.max(...design.cells.map(c => c.z)));
+
+      // Get all exposed faces - each face gets one Kadu piece
+      const faces = getExposedFaces(cells);
+
+      // Update piece count display
+      const pieceCountEl = document.getElementById('piece-count');
+      if (pieceCountEl) {
+        pieceCountEl.textContent = `${faces.length}`;
+      }
+
+      // Update bounding box size display
+      const bboxSizeEl = document.getElementById('bbox-size');
+      if (bboxSizeEl && cells.length > 0) {
+        const xs = cells.map(c => c.x);
+        const ys = cells.map(c => c.y);
+        const zs = cells.map(c => c.z);
+        const bx = Math.max(...xs) - Math.min(...xs) + 1;
+        const by = Math.max(...ys) - Math.min(...ys) + 1;
+        const bz = Math.max(...zs) - Math.min(...zs) + 1;
+        bboxSizeEl.textContent = `${bx}x${by}x${bz}`;
+      }
+
+      // Group pieces by color for instanced rendering
+      const piecesByColor = new Map(); // colorHex -> [{ position, rotation }]
+
+      faces.forEach((faceData) => {
+        const { x, y, z, face, cell } = faceData;
+        const color = getCellColor(cell, design, colorScheme, cachedMaxZ);
+        const colorHex = typeof color === 'number' ? color : parseInt(color.replace('#', ''), 16);
+
+        // Calculate position and rotation
+        const halfCell = cellSize / 2;
+        let px = x * cellSize;
+        let py = z * cellSize;  // z becomes height (Three.js Y)
+        let pz = -y * cellSize; // y becomes depth
+        let rx = 0, ry = 0;
+
+        // Offset to face position and set rotation
+        if (face === '+x') {
+          px += halfCell;
+          ry = Math.PI / 2;  // Face right
+        } else if (face === '-x') {
+          px -= halfCell;
+          ry = -Math.PI / 2; // Face left
+        } else if (face === '+y') {
+          pz -= halfCell;  // Back (negative in Three.js Z)
+          ry = Math.PI;      // Face back
+        } else if (face === '-y') {
+          pz += halfCell;  // Front
+          // No rotation - faces camera
+        } else if (face === '+z') {
+          py += halfCell;  // Top
+          rx = -Math.PI / 2; // Lie flat facing up
+        } else if (face === '-z') {
+          py -= halfCell;  // Bottom
+          rx = Math.PI / 2;  // Lie flat facing down
+        }
+
+        if (!piecesByColor.has(colorHex)) {
+          piecesByColor.set(colorHex, []);
+        }
+        piecesByColor.get(colorHex).push({ px, py, pz, rx, ry });
+      });
+
+      // Create ONE InstancedMesh per color group (massive performance boost!)
+      for (const [colorHex, pieces] of piecesByColor) {
+        const material = new THREE.MeshStandardMaterial({
+          color: colorHex,
+          roughness: 0.35,
+          metalness: 0.1,
+          wireframe: wireframeMode,
+        });
+
+        const instancedMesh = new THREE.InstancedMesh(geo, material, pieces.length);
+        instancedMesh.castShadow = true;
+        instancedMesh.receiveShadow = true;
+
+        const matrix = new THREE.Matrix4();
+        const position = new THREE.Vector3();
+        const quaternion = new THREE.Quaternion();
+        const scale = new THREE.Vector3(1, 1, 1);
+        const euler = new THREE.Euler();
+
+        pieces.forEach((piece, i) => {
+          position.set(piece.px, piece.py, piece.pz);
+          euler.set(piece.rx, piece.ry, 0);
+          quaternion.setFromEuler(euler);
+          matrix.compose(position, quaternion, scale);
+          instancedMesh.setMatrixAt(i, matrix);
+        });
+
+        instancedMesh.instanceMatrix.needsUpdate = true;
+        scene.add(instancedMesh);
+        pieceMeshes.push(instancedMesh);
+      }
+
+      centerCameraOnModel(cells);
+    }
+
+    function getColorScheme(prompt) {
+      const p = prompt.toLowerCase();
+
+      // Animal colors
+      if (p.includes('deer') || p.includes('dog') || p.includes('horse')) {
+        return { body: KADU_COLORS.orange, accent: KADU_COLORS.black, detail: KADU_COLORS.white };
+      }
+      if (p.includes('lion') || p.includes('cat')) {
+        return { body: KADU_COLORS.orange, accent: KADU_COLORS.brown, detail: KADU_COLORS.yellow };
+      }
+      if (p.includes('elephant')) {
+        return { body: KADU_COLORS.purple, accent: KADU_COLORS.pink, detail: KADU_COLORS.white };
+      }
+      if (p.includes('penguin')) {
+        return { body: KADU_COLORS.black, accent: KADU_COLORS.white, detail: KADU_COLORS.orange };
+      }
+      // Fantasy creatures
+      if (p.includes('unicorn') || p.includes('pegasus') || p.includes('pony')) {
+        return { body: KADU_COLORS.white, accent: KADU_COLORS.pink, detail: KADU_COLORS.yellow };  // white body, pink mane, golden horn
+      }
+      // Birds
+      if (p.includes('bird') || p.includes('eagle') || p.includes('hawk') || p.includes('parrot')) {
+        return { body: KADU_COLORS.brown, accent: KADU_COLORS.white, detail: KADU_COLORS.yellow };  // brown feathers, white chest, yellow beak
+      }
+
+      // Vehicles
+      if (p.includes('rocket') || p.includes('ship')) {
+        return { body: KADU_COLORS.white, accent: KADU_COLORS.red, detail: KADU_COLORS.blue };
+      }
+      if (p.includes('car') || p.includes('truck')) {
+        return { body: KADU_COLORS.red, accent: KADU_COLORS.black, detail: KADU_COLORS.yellow };
+      }
+
+      // Nature
+      if (p.includes('tree') || p.includes('plant')) {
+        return { body: KADU_COLORS.green, accent: KADU_COLORS.brown, detail: KADU_COLORS.green };
+      }
+
+      // Buildings
+      if (p.includes('castle') || p.includes('house')) {
+        return { body: KADU_COLORS.lightBrown, accent: KADU_COLORS.brown, detail: KADU_COLORS.red };
+      }
+
+      // Default rainbow
+      return null;
+    }
+
+    function getCellColor(cell, design, colorScheme, cachedMaxZ) {
+      if (!colorScheme) {
+        // Rainbow by height
+        return COLOR_ARRAY[Math.abs(cell.z) % COLOR_ARRAY.length];
+      }
+
+      // Use color scheme based on position (maxZ is now cached for performance)
+      const height = cell.z;
+      const ratio = height / Math.max(cachedMaxZ, 1);
+
+      // Bottom = accent (feet/base), middle = body, top = detail (head/top)
+      if (ratio < 0.2) return colorScheme.accent;
+      if (ratio > 0.75) return colorScheme.detail;
+      return colorScheme.body;
+    }
+
+    function centerCameraOnModel(cells) {
+      if (cells.length === 0) return;
+
+      let minX = Infinity, maxX = -Infinity;
+      let minY = Infinity, maxY = -Infinity;
+      let minZ = Infinity, maxZ = -Infinity;
+
+      cells.forEach(cell => {
+        minX = Math.min(minX, cell.x);
+        maxX = Math.max(maxX, cell.x);
+        minY = Math.min(minY, cell.y);
+        maxY = Math.max(maxY, cell.y);
+        minZ = Math.min(minZ, cell.z);
+        maxZ = Math.max(maxZ, cell.z);
+      });
+
+      const cx = (minX + maxX) / 2 * cellSize;
+      const cy = (minZ + maxZ) / 2 * cellSize;
+      const cz = (minY + maxY) / 2 * cellSize;
+
+      controls.target.set(cx, cy, cz);
+
+      const size = Math.max(maxX - minX, maxY - minY, maxZ - minZ) * cellSize + 8;
+      camera.position.set(cx + size, cy + size * 0.7, cz + size);
+    }
+
+    function animate() {
+      requestAnimationFrame(animate);
+      controls.update();
+      renderer.render(scene, camera);
+    }
+
+    function handleResize() {
+      window.addEventListener('resize', () => {
+        const container = document.getElementById('canvas-container');
+        const w = container.clientWidth;
+        const h = container.clientHeight;
+        camera.aspect = w / h;
+        camera.updateProjectionMatrix();
+        renderer.setSize(w, h);
+      });
+    }
+
+    // API
+    async function generateDesign(prompt, difficulty) {
+      const generateBtn = document.getElementById('generate-btn');
+      const generateText = document.getElementById('generate-text');
+      const generateLoading = document.getElementById('generate-loading');
+
+      // Disable button and show loading state
+      generateBtn.disabled = true;
+      generateBtn.style.opacity = '0.7';
+      generateBtn.style.cursor = 'not-allowed';
+      generateText.style.display = 'none';
+      generateLoading.style.display = 'inline';
+      document.getElementById('loading').style.display = 'flex';
+
+      try {
+        const res = await fetch('/api/generate', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ prompt, difficulty })
+        });
+        if (!res.ok) {
+          const err = await res.json();
+          alert(err.error + (err.suggestion ? `\nTry: ${err.suggestion}` : ''));
+          return null;
+        }
+        return await res.json();
+      } catch (e) {
+        console.error(e);
+        alert('Failed to generate');
+        return null;
+      } finally {
+        // Re-enable button and hide loading state
+        generateBtn.disabled = false;
+        generateBtn.style.opacity = '1';
+        generateBtn.style.cursor = 'pointer';
+        generateText.style.display = 'inline';
+        generateLoading.style.display = 'none';
+        document.getElementById('loading').style.display = 'none';
+      }
+    }
+
+    async function saveDesign(design) {
+      try {
+        await fetch('/api/designs', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(design)
+        });
+        loadSavedDesigns();
+      } catch (e) { console.error(e); }
+    }
+
+    async function loadSavedDesigns() {
+      try {
+        const res = await fetch('/api/designs?sort=recent&limit=10');
+        const designs = await res.json();
+        const container = document.getElementById('saved-designs');
+        if (designs.length === 0) {
+          container.innerHTML = '<p class="text-gray-400 text-center py-4">No saved designs yet</p>';
+          return;
+        }
+        container.innerHTML = designs.map(d => `
+          <div class="flex items-center justify-between p-2 bg-gray-50 rounded-lg cursor-pointer hover:bg-gray-100" data-id="${d.id}">
+            <div><div class="font-semibold">${d.name}</div><div class="text-xs text-gray-400">${d.stats.pieceCount} pieces</div></div>
+            <span class="text-pink-500">❤️ ${d.likes || 0}</span>
+          </div>
+        `).join('');
+        container.querySelectorAll('[data-id]').forEach(el => {
+          el.onclick = () => loadDesignById(el.dataset.id);
+        });
+      } catch (e) { console.error(e); }
+    }
+
+    async function loadLeaderboard() {
+      try {
+        const res = await fetch('/api/leaderboard');
+        const results = await res.json();
+        const container = document.getElementById('leaderboard');
+        if (results.length === 0) {
+          container.innerHTML = '<p class="text-gray-400 text-center py-4">Complete a build to appear here!</p>';
+          return;
+        }
+        container.innerHTML = results.slice(0, 10).map((r, i) => `
+          <div class="flex items-center justify-between p-2 bg-gray-50 rounded-lg">
+            <div class="flex items-center gap-2">
+              <span>${i === 0 ? '🥇' : i === 1 ? '🥈' : i === 2 ? '🥉' : `#${i+1}`}</span>
+              <span class="font-semibold">${r.name}</span>
+            </div>
+            <span class="text-purple-600 font-mono">${formatTime(r.elapsedMs)}</span>
+          </div>
+        `).join('');
+      } catch (e) { console.error(e); }
+    }
+
+    async function loadDesignById(id) {
+      try {
+        const res = await fetch('/api/designs?limit=100');
+        const designs = await res.json();
+        const d = designs.find(x => x.id === id);
+        if (d) {
+          currentDesign = d;
+          currentStep = d.steps.length;
+          renderDesign(d);
+          updateUI();
+        }
+      } catch (e) { console.error(e); }
+    }
+
+    // Timer
+    function formatTime(ms) {
+      const s = Math.floor(ms / 1000);
+      const m = Math.floor(s / 60);
+      const sec = s % 60;
+      const t = Math.floor((ms % 1000) / 100);
+      return `${m.toString().padStart(2, '0')}:${sec.toString().padStart(2, '0')}.${t}`;
+    }
+
+    function updateTimerDisplay() {
+      const elapsed = timerState === 'running' ? timerElapsed + (Date.now() - timerStart) : timerElapsed;
+      document.getElementById('timer-display').textContent = formatTime(elapsed);
+    }
+
+    function startTimer() {
+      if (timerState === 'idle' || timerState === 'paused') {
+        timerStart = Date.now();
+        timerState = 'running';
+        timerInterval = setInterval(updateTimerDisplay, 100);
+        document.getElementById('timer-start').style.display = 'none';
+        document.getElementById('timer-pause').style.display = 'block';
+      }
+    }
+
+    function pauseTimer() {
+      if (timerState === 'running') {
+        timerElapsed += Date.now() - timerStart;
+        timerState = 'paused';
+        clearInterval(timerInterval);
+        document.getElementById('timer-start').style.display = 'block';
+        document.getElementById('timer-pause').style.display = 'none';
+      }
+    }
+
+    async function finishTimer() {
+      if (timerState === 'running') timerElapsed += Date.now() - timerStart;
+      timerState = 'finished';
+      clearInterval(timerInterval);
+      updateTimerDisplay();
+      if (currentDesign && timerElapsed > 0) {
+        try {
+          await fetch(`/api/designs/${currentDesign.id}/results`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ elapsedMs: timerElapsed })
+          });
+          loadLeaderboard();
+        } catch (e) { console.error(e); }
+      }
+      document.getElementById('timer-start').style.display = 'block';
+      document.getElementById('timer-pause').style.display = 'none';
+    }
+
+    function resetTimer() {
+      timerState = 'idle';
+      timerElapsed = 0;
+      clearInterval(timerInterval);
+      updateTimerDisplay();
+      document.getElementById('timer-start').style.display = 'block';
+      document.getElementById('timer-pause').style.display = 'none';
+    }
+
+    // Assembly
+    function updateAssemblyUI() {
+      if (!currentDesign) return;
+      const total = currentDesign.steps.length;
+      document.getElementById('current-step').textContent = currentStep;
+      document.getElementById('total-steps').textContent = total;
+      document.getElementById('step-percent').textContent = `${Math.round(currentStep / total * 100)}%`;
+      document.getElementById('progress-bar').style.width = `${currentStep / total * 100}%`;
+      document.getElementById('play-icon').textContent = isPlaying ? '⏸️' : '▶️';
+    }
+
+    function stepForward() {
+      if (!currentDesign || currentStep >= currentDesign.steps.length) return;
+      currentStep++;
+      renderDesign(currentDesign, currentStep);
+      updateAssemblyUI();
+    }
+
+    function stepBack() {
+      if (!currentDesign || currentStep <= 0) return;
+      currentStep--;
+      renderDesign(currentDesign, currentStep);
+      updateAssemblyUI();
+    }
+
+    function restart() {
+      if (!currentDesign) return;
+      currentStep = 0;
+      renderDesign(currentDesign, 0);
+      updateAssemblyUI();
+      resetTimer();
+    }
+
+    function skipToEnd() {
+      if (!currentDesign) return;
+      currentStep = currentDesign.steps.length;
+      renderDesign(currentDesign);
+      updateAssemblyUI();
+    }
+
+    function togglePlay() {
+      if (!currentDesign) return;
+      isPlaying = !isPlaying;
+      updateAssemblyUI();
+      if (isPlaying) {
+        const speed = document.getElementById('speed-slider').value;
+        playInterval = setInterval(() => {
+          if (currentStep >= currentDesign.steps.length) {
+            isPlaying = false;
+            clearInterval(playInterval);
+            updateAssemblyUI();
+            return;
+          }
+          stepForward();
+        }, 500 / speed);
+      } else {
+        clearInterval(playInterval);
+      }
+    }
+
+    function updateUI() {
+      if (currentDesign) {
+        document.getElementById('stats-card').style.display = 'block';
+        document.getElementById('assembly-card').style.display = 'block';
+        document.getElementById('timer-card').style.display = 'block';
+        document.getElementById('ai-badge').classList.toggle('hidden', !currentDesign.aiGenerated);
+        updateAssemblyUI();
+      }
+    }
+
+    function showTutorial() {
+      const tutorial = {
+        cells: [
+          {x:0,y:0,z:0},{x:1,y:0,z:0},{x:-1,y:0,z:0},{x:0,y:1,z:0},{x:0,y:-1,z:0},
+          {x:0,y:0,z:1},{x:1,y:0,z:1},{x:-1,y:0,z:1},{x:0,y:1,z:1},{x:0,y:-1,z:1},
+          {x:0,y:0,z:2},{x:1,y:0,z:2},{x:-1,y:0,z:2}
+        ],
+        steps: [
+          {x:0,y:0,z:0},{x:1,y:0,z:0},{x:-1,y:0,z:0},{x:0,y:1,z:0},{x:0,y:-1,z:0},
+          {x:0,y:0,z:1},{x:1,y:0,z:1},{x:-1,y:0,z:1},{x:0,y:1,z:1},{x:0,y:-1,z:1},
+          {x:0,y:0,z:2},{x:1,y:0,z:2},{x:-1,y:0,z:2}
+        ],
+        stats: { pieceCount: 13, bbox: { x: 3, y: 3, z: 3 } },
+        id: 'tutorial', name: 'Tutorial', prompt: 'tutorial', difficulty: 'easy', createdAt: Date.now()
+      };
+      currentDesign = tutorial;
+      currentStep = 0;
+      renderDesign(tutorial, 1);
+      updateUI();
+      let step = 1;
+      const iv = setInterval(() => {
+        step++;
+        if (step > tutorial.steps.length) { clearInterval(iv); return; }
+        currentStep = step;
+        renderDesign(tutorial, step);
+        updateAssemblyUI();
+      }, 400);
+    }
+
+    // Init
+    document.addEventListener('DOMContentLoaded', () => {
+      initThree();
+      loadSavedDesigns();
+      loadLeaderboard();
+
+      document.querySelectorAll('.difficulty-btn').forEach(btn => {
+        btn.onclick = () => {
+          document.querySelectorAll('.difficulty-btn').forEach(b => b.classList.remove('active'));
+          btn.classList.add('active');
+          difficulty = btn.dataset.difficulty;
+        };
+      });
+
+      document.getElementById('generate-btn').onclick = async () => {
+        const prompt = document.getElementById('prompt').value.trim() || 'surprise me';
+        const d = await generateDesign(prompt, difficulty);
+        if (d) {
+          currentDesign = d;
+          currentStep = d.steps.length;
+          renderDesign(d);
+          updateUI();
+          resetTimer();
+        }
+      };
+
+      document.getElementById('surprise-btn').onclick = () => {
+        const opts = [
+          // Animals
+          'deer', 'lion', 'dog', 'bulldog', 'bird', 'fish', 'rabbit', 'elephant', 'butterfly',
+          // Vehicles
+          'rocket', 'car', 'ship', 'spaceship',
+          // Buildings
+          'castle', 'house', 'tower',
+          // Nature
+          'tree', 'dinosaur', 'dragon',
+          // Tech
+          'robot', 'android',
+          // Fun AI prompts
+          'penguin', 'cat', 'teddy bear', 'unicorn', 'phoenix', 'whale'
+        ];
+        document.getElementById('prompt').value = opts[Math.floor(Math.random() * opts.length)];
+      };
+
+      document.getElementById('save-btn').onclick = () => currentDesign && saveDesign(currentDesign);
+      document.getElementById('play-btn').onclick = togglePlay;
+      document.getElementById('step-forward-btn').onclick = stepForward;
+      document.getElementById('step-back-btn').onclick = stepBack;
+      document.getElementById('restart-btn').onclick = restart;
+      document.getElementById('skip-end-btn').onclick = skipToEnd;
+      document.getElementById('timer-start').onclick = startTimer;
+      document.getElementById('timer-pause').onclick = pauseTimer;
+      document.getElementById('timer-finish').onclick = finishTimer;
+      document.getElementById('reset-view').onclick = () => currentDesign && centerCameraOnModel(currentDesign.cells);
+      document.getElementById('toggle-wireframe').onclick = () => {
+        wireframeMode = !wireframeMode;
+        if (currentDesign) renderDesign(currentDesign, currentStep < currentDesign.steps.length ? currentStep : null);
+      };
+
+      document.getElementById('export-btn').onclick = () => {
+        if (!currentDesign) {
+          alert('Generate a design first!');
+          return;
+        }
+        // Render at higher resolution for export
+        const originalWidth = renderer.domElement.width;
+        const originalHeight = renderer.domElement.height;
+
+        // Render the current frame
+        renderer.render(scene, camera);
+
+        // Get canvas data and download
+        const dataURL = renderer.domElement.toDataURL('image/png');
+        const link = document.createElement('a');
+        link.download = `kadu-${currentDesign.prompt.replace(/\s+/g, '-')}-${currentDesign.difficulty}.png`;
+        link.href = dataURL;
+        link.click();
+      };
+      document.getElementById('tutorial-btn').onclick = showTutorial;
+
+      // Fix input field - stop events from propagating to Three.js/OrbitControls
+      const promptInput = document.getElementById('prompt');
+      promptInput.addEventListener('keydown', e => e.stopPropagation());
+      promptInput.addEventListener('keyup', e => e.stopPropagation());
+      promptInput.addEventListener('keypress', e => {
+        e.stopPropagation();
+        if (e.key === 'Enter') document.getElementById('generate-btn').click();
+      });
+
+      // Also for speed slider
+      const speedSlider = document.getElementById('speed-slider');
+      const speedValue = document.getElementById('speed-value');
+      speedSlider.addEventListener('keydown', e => e.stopPropagation());
+      speedSlider.addEventListener('input', () => {
+        speedValue.textContent = speedSlider.value + 'x';
+      });
+    });
+  </script>
+</body>
+</html>
