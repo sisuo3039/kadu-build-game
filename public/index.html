@@ -91,40 +91,58 @@
             </div>
           </div>
         </div>
-        <div class="flex justify-center gap-3 mt-4">
-          <button id="reset-view" class="px-6 py-2 bg-white/80 rounded-full text-purple-600 font-semibold shadow hover:bg-white">🔄 Reset View</button>
-          <button id="toggle-wireframe" class="px-6 py-2 bg-white/80 rounded-full text-purple-600 font-semibold shadow hover:bg-white">📐 Wireframe</button>
-          <button id="export-btn" class="px-6 py-2 bg-white/80 rounded-full text-purple-600 font-semibold shadow hover:bg-white">📷 Export PNG</button>
-        </div>
       </div>
 
       <!-- Right Panel -->
       <div class="space-y-4">
         <div class="card rounded-3xl p-6 shadow-xl" id="assembly-card" style="display: none;">
-          <h2 class="text-2xl text-purple-600 mb-4">Assembly Mode</h2>
-          <div class="mb-4">
-            <div class="flex justify-between text-sm text-gray-500 mb-1">
-              <span>Step <span id="current-step">0</span> of <span id="total-steps">0</span></span>
-              <span id="step-percent">0%</span>
-            </div>
-            <div class="h-3 bg-gray-200 rounded-full overflow-hidden">
-              <div id="progress-bar" class="h-full bg-gradient-to-r from-purple-400 to-pink-400 transition-all duration-300" style="width: 0%"></div>
+          <h2 class="text-2xl text-purple-600 mb-4 text-center">🧱 Build It!</h2>
+
+          <!-- Big Visual Progress -->
+          <div class="relative mb-6">
+            <!-- Circular Progress Ring -->
+            <div class="flex justify-center mb-4">
+              <div class="relative w-32 h-32">
+                <svg class="w-full h-full transform -rotate-90" viewBox="0 0 100 100">
+                  <circle cx="50" cy="50" r="45" stroke="#e5e7eb" stroke-width="8" fill="none"/>
+                  <circle id="progress-ring" cx="50" cy="50" r="45" stroke="url(#progressGradient)" stroke-width="8" fill="none" stroke-linecap="round" stroke-dasharray="283" stroke-dashoffset="283" class="transition-all duration-300"/>
+                  <defs>
+                    <linearGradient id="progressGradient" x1="0%" y1="0%" x2="100%" y2="0%">
+                      <stop offset="0%" stop-color="#a855f7"/>
+                      <stop offset="50%" stop-color="#ec4899"/>
+                      <stop offset="100%" stop-color="#f97316"/>
+                    </linearGradient>
+                  </defs>
+                </svg>
+                <div class="absolute inset-0 flex flex-col items-center justify-center">
+                  <span class="text-3xl font-bold text-purple-600" id="step-percent">0%</span>
+                  <span class="text-xs text-gray-400" id="step-count-display">0/0</span>
+                </div>
+              </div>
             </div>
           </div>
-          <div class="flex justify-center gap-2 mb-4">
-            <button id="restart-btn" class="p-3 bg-gray-100 rounded-xl hover:bg-gray-200"><span class="text-2xl">⏮️</span></button>
-            <button id="step-back-btn" class="p-3 bg-gray-100 rounded-xl hover:bg-gray-200"><span class="text-2xl">⏪</span></button>
-            <button id="play-btn" class="p-4 bg-purple-500 rounded-xl hover:bg-purple-600 text-white"><span class="text-3xl" id="play-icon">▶️</span></button>
-            <button id="step-forward-btn" class="p-3 bg-gray-100 rounded-xl hover:bg-gray-200"><span class="text-2xl">⏩</span></button>
-            <button id="skip-end-btn" class="p-3 bg-gray-100 rounded-xl hover:bg-gray-200"><span class="text-2xl">⏭️</span></button>
-          </div>
-          <div class="mb-2">
-            <div class="flex justify-between items-center">
-              <label class="text-sm text-gray-500">Speed</label>
-              <span id="speed-value" class="text-sm font-semibold text-purple-600">5x</span>
+
+          <!-- Big Play Button -->
+          <button id="play-btn" class="w-full py-5 bg-gradient-to-r from-purple-500 via-pink-500 to-orange-400 rounded-2xl text-white font-bold text-xl shadow-xl hover:scale-105 transition-all flex items-center justify-center gap-3 mb-4">
+            <span class="text-3xl" id="play-icon">▶️</span>
+            <span id="play-label">Watch It Build!</span>
+          </button>
+
+          <!-- Speed as emoji scale -->
+          <div class="bg-gradient-to-r from-purple-50 to-pink-50 rounded-xl p-4">
+            <div class="flex justify-between items-center mb-2">
+              <span class="text-2xl">🐢</span>
+              <span class="text-lg font-bold text-purple-600" id="speed-emoji">🚀</span>
+              <span class="text-2xl">🚀</span>
             </div>
-            <input type="range" id="speed-slider" min="1" max="10" value="5" class="w-full">
+            <input type="range" id="speed-slider" min="1" max="10" value="5" class="w-full h-3 accent-purple-500 rounded-lg cursor-pointer">
+            <div class="text-center text-sm text-gray-500 mt-1">Speed: <span id="speed-value" class="font-bold text-purple-600">5x</span></div>
           </div>
+
+          <!-- Hidden elements for compatibility -->
+          <span id="current-step" class="hidden">0</span>
+          <span id="total-steps" class="hidden">0</span>
+          <div id="progress-bar" class="hidden"></div>
         </div>
 
       </div>
@@ -134,6 +152,44 @@
   <script type="module">
     import * as THREE from 'three';
     import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+
+    // Initialize Rapier WASM (loaded dynamically)
+    let rapierReady = false;
+    let RAPIER_MODULE = null;
+
+    async function initRapier() {
+      const statusEl = document.getElementById('physics-status');
+      try {
+        // Dynamic import from CDN
+        console.log('Loading Rapier physics engine...');
+        const RAPIER = await import('https://cdn.jsdelivr.net/npm/@dimforge/rapier3d-compat@0.14.0/+esm');
+        console.log('Rapier module loaded:', RAPIER);
+        console.log('RAPIER.default:', RAPIER.default);
+        console.log('RAPIER keys:', Object.keys(RAPIER));
+
+        // Try different ways to access init
+        if (RAPIER.default && RAPIER.default.init) {
+          console.log('Using RAPIER.default.init()');
+          await RAPIER.default.init();
+          RAPIER_MODULE = RAPIER.default;
+        } else if (RAPIER.init) {
+          console.log('Using RAPIER.init()');
+          await RAPIER.init();
+          RAPIER_MODULE = RAPIER;
+        } else {
+          throw new Error('Could not find Rapier init function');
+        }
+
+        rapierReady = true;
+        console.log('Rapier physics engine ready!');
+        if (statusEl) statusEl.textContent = '';
+      } catch (e) {
+        console.error('Rapier failed to load:', e);
+        if (statusEl) statusEl.textContent = '❌ Physics failed to load: ' + e.message;
+      }
+    }
+    // Start loading after DOM is ready
+    setTimeout(initRapier, 100);
 
     // State
     let currentDesign = null;
@@ -146,6 +202,13 @@
     let timerElapsed = 0;
     let timerInterval = null;
     let wireframeMode = false;
+
+    // Physics state
+    let physicsWorld = null;
+    let physicsBodies = [];
+    let physicsActive = false;
+    let physicsMode = 'static'; // 'static', 'explode', 'drop', 'shake'
+    let individualPieceMeshes = []; // For physics we need individual meshes, not instanced
 
     // Three.js
     let scene, camera, renderer, controls;
@@ -455,10 +518,15 @@
       // Get all exposed faces - each face gets one Kadu piece
       const faces = getExposedFaces(cells);
 
-      // Update piece count display
+      // Store total pieces for step tracking (only when rendering full design)
+      if (!stepCount || stepCount >= design.cells.length) {
+        design._totalPieces = faces.length;
+      }
+
+      // Update piece count display (show cells, not faces)
       const pieceCountEl = document.getElementById('piece-count');
       if (pieceCountEl) {
-        pieceCountEl.textContent = `${faces.length}`;
+        pieceCountEl.textContent = `${cells.length}`;
       }
 
       // Update bounding box size display
@@ -639,8 +707,641 @@
       camera.position.set(cx + size, cy + size * 0.7, cz + size);
     }
 
+    // ============================
+    // RAPIER PHYSICS SYSTEM
+    // ============================
+
+    function createPhysicsWorld() {
+      if (!rapierReady || !RAPIER_MODULE) return null;
+      const gravity = { x: 0.0, y: -30.0, z: 0.0 };
+      return new RAPIER_MODULE.World(gravity);
+    }
+
+    function clearPhysics() {
+      // Remove individual meshes
+      individualPieceMeshes.forEach(mesh => {
+        scene.remove(mesh);
+        if (mesh.geometry) mesh.geometry.dispose();
+        if (mesh.material) mesh.material.dispose();
+      });
+      individualPieceMeshes = [];
+      physicsBodies = [];
+
+      if (physicsWorld) {
+        physicsWorld.free();
+        physicsWorld = null;
+      }
+      physicsActive = false;
+      physicsMode = 'static';
+    }
+
+    function createIndividualMeshes(design) {
+      if (!design || !design.cells) return [];
+
+      const meshes = [];
+      const cells = design.steps && design.steps.length > 0 ? design.steps : design.cells;
+      const colorScheme = getColorScheme(design.prompt);
+      const maxZ = Math.max(...cells.map(c => c.z), 1);
+      const geo = createKaduPieceGeometry();
+
+      cells.forEach((cell, i) => {
+        const colorHex = getCellColor(cell, design, colorScheme, maxZ);
+        const material = new THREE.MeshStandardMaterial({
+          color: colorHex,
+          roughness: 0.35,
+          metalness: 0.1,
+        });
+
+        const mesh = new THREE.Mesh(geo, material);
+        mesh.castShadow = true;
+        mesh.receiveShadow = true;
+
+        // Calculate position based on orientation
+        const orientation = cell.orientation || 'xy';
+        let px = cell.x * cellSize;
+        let py = cell.z * cellSize; // Z in data = Y in Three.js (height)
+        let pz = cell.y * cellSize;
+        let rx = 0, ry = 0;
+
+        const halfCell = cellSize * 0.5;
+        let face;
+        if (orientation === 'xy') face = '+y';
+        else if (orientation === 'yz') face = '+x';
+        else face = '+z';
+
+        if (face === '+x') {
+          px += halfCell;
+          ry = Math.PI / 2;
+        } else if (face === '-x') {
+          px -= halfCell;
+          ry = -Math.PI / 2;
+        } else if (face === '+y') {
+          pz -= halfCell;
+          ry = Math.PI;
+        } else if (face === '-y') {
+          pz += halfCell;
+        } else if (face === '+z') {
+          py += halfCell;
+          rx = -Math.PI / 2;
+        } else if (face === '-z') {
+          py -= halfCell;
+          rx = Math.PI / 2;
+        }
+
+        mesh.position.set(px, py, pz);
+        mesh.rotation.set(rx, ry, 0);
+
+        // Store original position for rebuild
+        mesh.userData.originalPosition = mesh.position.clone();
+        mesh.userData.originalRotation = mesh.rotation.clone();
+        mesh.userData.cellIndex = i;
+
+        meshes.push(mesh);
+      });
+
+      return meshes;
+    }
+
+    function initPhysicsMode(design, mode) {
+      if (!rapierReady || !design) return;
+
+      clearPhysics();
+
+      // Hide instanced meshes
+      pieceMeshes.forEach(m => m.visible = false);
+
+      // Create individual meshes for physics
+      individualPieceMeshes = createIndividualMeshes(design);
+      individualPieceMeshes.forEach(m => scene.add(m));
+
+      // Create physics world
+      physicsWorld = createPhysicsWorld();
+      if (!physicsWorld) return;
+
+      // Create ground
+      const groundColliderDesc = RAPIER_MODULE.ColliderDesc.cuboid(50.0, 0.5, 50.0);
+      physicsWorld.createCollider(groundColliderDesc);
+
+      // Create rigid bodies for each piece
+      individualPieceMeshes.forEach((mesh, i) => {
+        const pos = mesh.position;
+        const rot = mesh.quaternion;
+
+        let rigidBodyDesc;
+
+        if (mode === 'drop') {
+          // Start high above and drop
+          rigidBodyDesc = RAPIER_MODULE.RigidBodyDesc.dynamic()
+            .setTranslation(pos.x, pos.y + 20 + Math.random() * 10, pos.z)
+            .setRotation({ x: rot.x, y: rot.y, z: rot.z, w: rot.w });
+        } else if (mode === 'explode') {
+          // Start at current position with explosive force
+          rigidBodyDesc = RAPIER_MODULE.RigidBodyDesc.dynamic()
+            .setTranslation(pos.x, pos.y, pos.z)
+            .setRotation({ x: rot.x, y: rot.y, z: rot.z, w: rot.w });
+        } else if (mode === 'shake') {
+          // Start at current position
+          rigidBodyDesc = RAPIER_MODULE.RigidBodyDesc.dynamic()
+            .setTranslation(pos.x, pos.y, pos.z)
+            .setRotation({ x: rot.x, y: rot.y, z: rot.z, w: rot.w });
+        } else {
+          rigidBodyDesc = RAPIER_MODULE.RigidBodyDesc.dynamic()
+            .setTranslation(pos.x, pos.y, pos.z)
+            .setRotation({ x: rot.x, y: rot.y, z: rot.z, w: rot.w });
+        }
+
+        const rigidBody = physicsWorld.createRigidBody(rigidBodyDesc);
+
+        // Add collider (box shape for Kadu piece)
+        const colliderDesc = RAPIER_MODULE.ColliderDesc.cuboid(0.4, 0.1, 0.4)
+          .setRestitution(0.3)
+          .setFriction(0.8);
+        physicsWorld.createCollider(colliderDesc, rigidBody);
+
+        // Apply initial forces based on mode
+        if (mode === 'explode') {
+          const center = new THREE.Vector3(0, 5, 0);
+          const dir = pos.clone().sub(center).normalize();
+          const force = 50 + Math.random() * 100;
+          rigidBody.applyImpulse({
+            x: dir.x * force,
+            y: Math.abs(dir.y) * force + 30,
+            z: dir.z * force
+          }, true);
+          // Add random spin
+          rigidBody.applyTorqueImpulse({
+            x: (Math.random() - 0.5) * 20,
+            y: (Math.random() - 0.5) * 20,
+            z: (Math.random() - 0.5) * 20
+          }, true);
+        } else if (mode === 'shake') {
+          // Small random impulse
+          rigidBody.applyImpulse({
+            x: (Math.random() - 0.5) * 15,
+            y: Math.random() * 20,
+            z: (Math.random() - 0.5) * 15
+          }, true);
+        }
+
+        physicsBodies.push({ mesh, rigidBody });
+      });
+
+      physicsMode = mode;
+      physicsActive = true;
+    }
+
+    // Expose to window for onclick handlers (module scope)
+    window.explodeEffect = function() {
+      if (!currentDesign) return;
+      initPhysicsMode(currentDesign, 'explode');
+      createExplosionParticles();
+    };
+
+    // Wobble effect - gentle shake without breaking apart
+    let wobbleActive = false;
+    let wobbleStartTime = 0;
+    const wobbleDuration = 1500; // 1.5 seconds
+
+    window.shakeEffect = function() {
+      if (!currentDesign || wobbleActive) return;
+
+      wobbleActive = true;
+      wobbleStartTime = performance.now();
+
+      // Store original positions
+      const originalPositions = [];
+      pieceMeshes.forEach(mesh => {
+        if (mesh.isInstancedMesh) {
+          const matrix = new THREE.Matrix4();
+          const positions = [];
+          for (let i = 0; i < mesh.count; i++) {
+            mesh.getMatrixAt(i, matrix);
+            const pos = new THREE.Vector3();
+            pos.setFromMatrixPosition(matrix);
+            positions.push(pos.clone());
+          }
+          originalPositions.push({ mesh, positions, isInstanced: true });
+        }
+      });
+
+      function animateWobble() {
+        if (!wobbleActive) return;
+
+        const elapsed = performance.now() - wobbleStartTime;
+        const progress = elapsed / wobbleDuration;
+
+        if (progress >= 1) {
+          // Reset to original positions
+          originalPositions.forEach(({ mesh, positions }) => {
+            if (mesh.isInstancedMesh) {
+              const matrix = new THREE.Matrix4();
+              const tempPos = new THREE.Vector3();
+              const tempQuat = new THREE.Quaternion();
+              const tempScale = new THREE.Vector3();
+              for (let i = 0; i < mesh.count; i++) {
+                mesh.getMatrixAt(i, matrix);
+                matrix.decompose(tempPos, tempQuat, tempScale);
+                tempPos.copy(positions[i]);
+                matrix.compose(tempPos, tempQuat, tempScale);
+                mesh.setMatrixAt(i, matrix);
+              }
+              mesh.instanceMatrix.needsUpdate = true;
+            }
+          });
+          wobbleActive = false;
+          return;
+        }
+
+        // Wobble with decreasing intensity
+        const intensity = (1 - progress) * 0.15;
+        const frequency = 20;
+
+        originalPositions.forEach(({ mesh, positions }) => {
+          if (mesh.isInstancedMesh) {
+            const matrix = new THREE.Matrix4();
+            const tempPos = new THREE.Vector3();
+            const tempQuat = new THREE.Quaternion();
+            const tempScale = new THREE.Vector3();
+            for (let i = 0; i < mesh.count; i++) {
+              mesh.getMatrixAt(i, matrix);
+              matrix.decompose(tempPos, tempQuat, tempScale);
+
+              // Apply wobble offset
+              const wobbleX = Math.sin(elapsed * 0.01 * frequency + i * 0.5) * intensity;
+              const wobbleY = Math.cos(elapsed * 0.01 * frequency + i * 0.3) * intensity * 0.5;
+              const wobbleZ = Math.sin(elapsed * 0.01 * frequency + i * 0.7) * intensity;
+
+              tempPos.x = positions[i].x + wobbleX;
+              tempPos.y = positions[i].y + wobbleY;
+              tempPos.z = positions[i].z + wobbleZ;
+
+              matrix.compose(tempPos, tempQuat, tempScale);
+              mesh.setMatrixAt(i, matrix);
+            }
+            mesh.instanceMatrix.needsUpdate = true;
+          }
+        });
+
+        requestAnimationFrame(animateWobble);
+      }
+
+      animateWobble();
+    };
+
+    window.rebuildEffect = function() {
+      if (!currentDesign) return;
+
+      clearPhysics();
+      wobbleActive = false;
+
+      // Show instanced meshes again
+      pieceMeshes.forEach(m => m.visible = true);
+
+      // Rebuild with drop effect
+      if (rapierReady) {
+        physicsDropIn(currentDesign);
+      }
+
+    };
+
+    // Physics drop-in effect - pieces fall from above and settle
+    let dropInActive = false;
+    let dropInData = null;
+
+    function physicsDropIn(design, onComplete) {
+      if (!rapierReady || !design || !RAPIER_MODULE) {
+        if (onComplete) onComplete();
+        return;
+      }
+
+      dropInActive = true;
+
+      // Hide instanced meshes
+      pieceMeshes.forEach(m => m.visible = false);
+
+      // Create individual meshes for physics
+      const meshes = createIndividualMeshes(design);
+      meshes.forEach(m => scene.add(m));
+
+      // Create physics world
+      const world = new RAPIER_MODULE.World({ x: 0.0, y: -40.0, z: 0.0 });
+
+      // Create ground at y=0
+      const groundColliderDesc = RAPIER_MODULE.ColliderDesc.cuboid(50.0, 0.5, 50.0)
+        .setTranslation(0, -0.5, 0);
+      world.createCollider(groundColliderDesc);
+
+      // Store target positions and create rigid bodies
+      const bodies = [];
+      meshes.forEach((mesh, i) => {
+        const targetPos = mesh.position.clone();
+        const startHeight = 15 + Math.random() * 10 + (i * 0.1); // Stagger drop
+
+        // Create rigid body starting high
+        const rigidBodyDesc = RAPIER_MODULE.RigidBodyDesc.dynamic()
+          .setTranslation(targetPos.x, startHeight, targetPos.z)
+          .setLinearDamping(0.5)
+          .setAngularDamping(0.8);
+        const rigidBody = world.createRigidBody(rigidBodyDesc);
+
+        // Add collider
+        const colliderDesc = RAPIER_MODULE.ColliderDesc.cuboid(0.35, 0.08, 0.35)
+          .setRestitution(0.2)
+          .setFriction(0.9);
+        world.createCollider(colliderDesc, rigidBody);
+
+        bodies.push({ mesh, rigidBody, targetPos, settled: false });
+      });
+
+      dropInData = { world, bodies, meshes, startTime: performance.now(), onComplete };
+
+      function animateDropIn() {
+        if (!dropInActive || !dropInData) return;
+
+        const { world, bodies } = dropInData;
+        const elapsed = performance.now() - dropInData.startTime;
+
+        // Step physics
+        world.step();
+
+        // Update mesh positions
+        let allSettled = true;
+        bodies.forEach(({ mesh, rigidBody, targetPos, settled }, idx) => {
+          const pos = rigidBody.translation();
+          const rot = rigidBody.rotation();
+          const vel = rigidBody.linvel();
+
+          mesh.position.set(pos.x, pos.y, pos.z);
+          mesh.quaternion.set(rot.x, rot.y, rot.z, rot.w);
+
+          // Check if piece has settled (low velocity and near ground)
+          const speed = Math.sqrt(vel.x * vel.x + vel.y * vel.y + vel.z * vel.z);
+          if (speed < 0.5 && pos.y < targetPos.y + 1) {
+            bodies[idx].settled = true;
+          } else {
+            allSettled = false;
+          }
+        });
+
+        // After settling or timeout, snap to final positions
+        if (allSettled || elapsed > 4000) {
+          // Animate snap to final positions
+          let snapProgress = 0;
+          const snapDuration = 300;
+          const snapStart = performance.now();
+
+          function snapToFinal() {
+            snapProgress = (performance.now() - snapStart) / snapDuration;
+            if (snapProgress >= 1) {
+              // Clean up
+              bodies.forEach(({ mesh }) => {
+                scene.remove(mesh);
+                if (mesh.geometry) mesh.geometry.dispose();
+                if (mesh.material) mesh.material.dispose();
+              });
+
+              // Show instanced meshes
+              pieceMeshes.forEach(m => m.visible = true);
+
+              dropInActive = false;
+              dropInData = null;
+
+              // Trigger wobble effect after pieces settle
+              setTimeout(() => {
+                if (window.shakeEffect) window.shakeEffect();
+              }, 100);
+
+              if (onComplete) onComplete();
+              return;
+            }
+
+            // Lerp to final positions
+            const t = easeOutBack(snapProgress);
+            bodies.forEach(({ mesh, targetPos }) => {
+              mesh.position.lerp(targetPos, t * 0.3);
+              mesh.quaternion.slerp(new THREE.Quaternion(), t * 0.3);
+            });
+
+            requestAnimationFrame(snapToFinal);
+          }
+          snapToFinal();
+          return;
+        }
+
+        requestAnimationFrame(animateDropIn);
+      }
+
+      animateDropIn();
+    }
+
+    // Easing function for smooth snap
+    function easeOutBack(x) {
+      const c1 = 1.70158;
+      const c3 = c1 + 1;
+      return 1 + c3 * Math.pow(x - 1, 3) + c1 * Math.pow(x - 1, 2);
+    }
+
+    // Physics drop for single piece during build steps
+    function physicsDropPiece(cellData, design) {
+      if (!rapierReady || !RAPIER_MODULE || !cellData) return;
+
+      // Calculate target position
+      const orientation = cellData.orientation || 'xy';
+      let px = cellData.x * cellSize;
+      let py = cellData.z * cellSize; // Z in data = Y in Three.js (height)
+      let pz = cellData.y * cellSize;
+
+      const targetPos = new THREE.Vector3(px, py, pz);
+
+      // Create a temporary mesh for the piece
+      const colorScheme = getColorScheme(design.prompt);
+      const cells = design.steps || design.cells;
+      const maxZ = Math.max(...cells.map(c => c.z), 1);
+      const colorHex = getCellColor(cellData, design, colorScheme, maxZ);
+
+      const geo = createKaduPieceGeometry();
+      const material = new THREE.MeshStandardMaterial({
+        color: colorHex,
+        roughness: 0.35,
+        metalness: 0.1,
+      });
+      const mesh = new THREE.Mesh(geo, material);
+      mesh.castShadow = true;
+      mesh.receiveShadow = true;
+
+      // Start high above target
+      const startY = targetPos.y + 8 + Math.random() * 4;
+      mesh.position.set(targetPos.x, startY, targetPos.z);
+
+      // Add random rotation
+      mesh.rotation.x = (Math.random() - 0.5) * 0.5;
+      mesh.rotation.z = (Math.random() - 0.5) * 0.5;
+
+      scene.add(mesh);
+
+      // Animate drop with simple physics (no Rapier for single piece - smoother)
+      const startTime = performance.now();
+      const dropDuration = 400;
+      const bounceDuration = 200;
+      let phase = 'drop';
+
+      function animatePieceDrop() {
+        const elapsed = performance.now() - startTime;
+
+        if (phase === 'drop') {
+          const t = Math.min(elapsed / dropDuration, 1);
+          // Ease in (accelerate like gravity)
+          const easeT = t * t;
+          mesh.position.y = startY + (targetPos.y - startY) * easeT;
+
+          // Rotate while falling
+          mesh.rotation.x *= 0.95;
+          mesh.rotation.z *= 0.95;
+
+          if (t >= 1) {
+            phase = 'bounce';
+          }
+        } else if (phase === 'bounce') {
+          const bounceT = (elapsed - dropDuration) / bounceDuration;
+          if (bounceT >= 1) {
+            // Clean up
+            scene.remove(mesh);
+            geo.dispose();
+            material.dispose();
+            return;
+          }
+
+          // Small bounce up then settle
+          const bounceHeight = 0.3 * (1 - bounceT);
+          const bounce = Math.sin(bounceT * Math.PI) * bounceHeight;
+          mesh.position.y = targetPos.y + bounce;
+          mesh.rotation.x = 0;
+          mesh.rotation.z = 0;
+        }
+
+        requestAnimationFrame(animatePieceDrop);
+      }
+
+      animatePieceDrop();
+    }
+
+    // Explosion particle effect
+    let explosionParticles = null;
+
+    function createExplosionParticles() {
+      // Remove old particles
+      if (explosionParticles) {
+        scene.remove(explosionParticles);
+        explosionParticles.geometry.dispose();
+        explosionParticles.material.dispose();
+      }
+
+      const particleCount = 200;
+      const geometry = new THREE.BufferGeometry();
+      const positions = new Float32Array(particleCount * 3);
+      const velocities = new Float32Array(particleCount * 3);
+      const colors = new Float32Array(particleCount * 3);
+
+      const sparkColors = [
+        new THREE.Color(0xFFD93D), // Yellow
+        new THREE.Color(0xFF5757), // Red
+        new THREE.Color(0xE8941A), // Orange
+        new THREE.Color(0xFFFFFF), // White
+      ];
+
+      for (let i = 0; i < particleCount; i++) {
+        positions[i * 3] = (Math.random() - 0.5) * 2;
+        positions[i * 3 + 1] = 5 + Math.random() * 3;
+        positions[i * 3 + 2] = (Math.random() - 0.5) * 2;
+
+        velocities[i * 3] = (Math.random() - 0.5) * 30;
+        velocities[i * 3 + 1] = Math.random() * 30;
+        velocities[i * 3 + 2] = (Math.random() - 0.5) * 30;
+
+        const color = sparkColors[Math.floor(Math.random() * sparkColors.length)];
+        colors[i * 3] = color.r;
+        colors[i * 3 + 1] = color.g;
+        colors[i * 3 + 2] = color.b;
+      }
+
+      geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+      geometry.setAttribute('velocity', new THREE.BufferAttribute(velocities, 3));
+      geometry.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+
+      const material = new THREE.PointsMaterial({
+        size: 0.3,
+        vertexColors: true,
+        transparent: true,
+        opacity: 1,
+        blending: THREE.AdditiveBlending,
+      });
+
+      explosionParticles = new THREE.Points(geometry, material);
+      explosionParticles.userData.age = 0;
+      scene.add(explosionParticles);
+    }
+
+    function updateExplosionParticles(dt) {
+      if (!explosionParticles) return;
+
+      explosionParticles.userData.age += dt;
+
+      if (explosionParticles.userData.age > 2) {
+        scene.remove(explosionParticles);
+        explosionParticles.geometry.dispose();
+        explosionParticles.material.dispose();
+        explosionParticles = null;
+        return;
+      }
+
+      const positions = explosionParticles.geometry.attributes.position.array;
+      const velocities = explosionParticles.geometry.attributes.velocity.array;
+
+      for (let i = 0; i < positions.length / 3; i++) {
+        // Apply velocity
+        positions[i * 3] += velocities[i * 3] * dt;
+        positions[i * 3 + 1] += velocities[i * 3 + 1] * dt;
+        positions[i * 3 + 2] += velocities[i * 3 + 2] * dt;
+
+        // Apply gravity to velocity
+        velocities[i * 3 + 1] -= 20 * dt;
+      }
+
+      explosionParticles.geometry.attributes.position.needsUpdate = true;
+      explosionParticles.material.opacity = Math.max(0, 1 - explosionParticles.userData.age / 2);
+    }
+
+    function updatePhysics() {
+      if (!physicsActive || !physicsWorld) return;
+
+      // Step physics simulation
+      physicsWorld.step();
+
+      // Update mesh positions from rigid bodies
+      physicsBodies.forEach(({ mesh, rigidBody }) => {
+        const pos = rigidBody.translation();
+        const rot = rigidBody.rotation();
+
+        mesh.position.set(pos.x, pos.y, pos.z);
+        mesh.quaternion.set(rot.x, rot.y, rot.z, rot.w);
+      });
+    }
+
+    let lastTime = performance.now();
+
     function animate() {
       requestAnimationFrame(animate);
+
+      const now = performance.now();
+      const dt = (now - lastTime) / 1000;
+      lastTime = now;
+
+      // Update physics
+      if (physicsActive) {
+        updatePhysics();
+        updateExplosionParticles(dt);
+      }
+
       controls.update();
       renderer.render(scene, camera);
     }
@@ -829,19 +1530,61 @@
     // Assembly
     function updateAssemblyUI() {
       if (!currentDesign) return;
-      const total = currentDesign.steps.length;
-      document.getElementById('current-step').textContent = currentStep;
+      // Use cells count for steps (not faces)
+      const total = currentDesign.steps?.length || currentDesign.cells?.length || 0;
+      const current = Math.min(currentStep, total);
+      const percent = total > 0 ? Math.round(current / total * 100) : 0;
+
+      // Update hidden elements for compatibility
+      document.getElementById('current-step').textContent = current;
       document.getElementById('total-steps').textContent = total;
-      document.getElementById('step-percent').textContent = `${Math.round(currentStep / total * 100)}%`;
-      document.getElementById('progress-bar').style.width = `${currentStep / total * 100}%`;
+
+      // Update circular progress ring
+      const progressRing = document.getElementById('progress-ring');
+      if (progressRing) {
+        const circumference = 283; // 2 * PI * 45
+        const offset = circumference - (percent / 100) * circumference;
+        progressRing.style.strokeDashoffset = offset;
+      }
+
+      // Update percent and count display
+      document.getElementById('step-percent').textContent = `${percent}%`;
+      const stepCountDisplay = document.getElementById('step-count-display');
+      if (stepCountDisplay) {
+        stepCountDisplay.textContent = `${current}/${total}`;
+      }
+
+      // Update play button
       document.getElementById('play-icon').textContent = isPlaying ? '⏸️' : '▶️';
+      const playLabel = document.getElementById('play-label');
+      if (playLabel) {
+        playLabel.textContent = isPlaying ? 'Pause' : (current >= total ? '🎉 Done!' : 'Watch It Build!');
+      }
+    }
+
+    function getStepTotal() {
+      if (!currentDesign) return 0;
+      return currentDesign.steps?.length || currentDesign.cells?.length || 0;
     }
 
     function stepForward() {
-      if (!currentDesign || currentStep >= currentDesign.steps.length) return;
+      const total = getStepTotal();
+      if (!currentDesign || currentStep >= total) return;
+
+      const prevStep = currentStep;
       currentStep++;
+
+      // Get the new piece(s) being added
+      const steps = currentDesign.steps || currentDesign.cells;
+      const newPieceData = steps[currentStep - 1]; // The piece being added in this step
+
       renderDesign(currentDesign, currentStep);
       updateAssemblyUI();
+
+      // Animate the new piece dropping in with physics
+      if (rapierReady && newPieceData) {
+        physicsDropPiece(newPieceData, currentDesign);
+      }
     }
 
     function stepBack() {
@@ -861,22 +1604,37 @@
 
     function skipToEnd() {
       if (!currentDesign) return;
-      currentStep = currentDesign.steps.length;
+      currentStep = getStepTotal();
       renderDesign(currentDesign);
       updateAssemblyUI();
     }
 
     function togglePlay() {
       if (!currentDesign) return;
+
+      const total = getStepTotal();
+
+      // If at end, restart from beginning
+      if (currentStep >= total && !isPlaying) {
+        currentStep = 0;
+        renderDesign(currentDesign, 0);
+      }
+
       isPlaying = !isPlaying;
       updateAssemblyUI();
+
       if (isPlaying) {
         const speed = document.getElementById('speed-slider').value;
         playInterval = setInterval(() => {
-          if (currentStep >= currentDesign.steps.length) {
+          if (currentStep >= total) {
             isPlaying = false;
             clearInterval(playInterval);
             updateAssemblyUI();
+
+            // Trigger wobble when build completes
+            setTimeout(() => {
+              if (window.shakeEffect) window.shakeEffect();
+            }, 300);
             return;
           }
           stepForward();
@@ -888,10 +1646,15 @@
 
     function updateUI() {
       if (currentDesign) {
-        document.getElementById('stats-card').style.display = 'block';
-        document.getElementById('assembly-card').style.display = 'block';
-        document.getElementById('timer-card').style.display = 'block';
-        document.getElementById('ai-badge').classList.toggle('hidden', !currentDesign.aiGenerated);
+        const statsCard = document.getElementById('stats-card');
+        const assemblyCard = document.getElementById('assembly-card');
+        const timerCard = document.getElementById('timer-card');
+        const aiBadge = document.getElementById('ai-badge');
+
+        if (statsCard) statsCard.style.display = 'block';
+        if (assemblyCard) assemblyCard.style.display = 'block';
+        if (timerCard) timerCard.style.display = 'block';
+        if (aiBadge) aiBadge.classList.toggle('hidden', !currentDesign.aiGenerated);
         updateAssemblyUI();
       }
     }
@@ -948,6 +1711,11 @@
           renderDesign(d);
           updateUI();
           resetTimer();
+
+          // Trigger physics drop-in effect after generation
+          if (rapierReady) {
+            setTimeout(() => physicsDropIn(d), 100);
+          }
         }
       };
 
@@ -971,38 +1739,10 @@
 
       document.getElementById('save-btn').onclick = () => currentDesign && saveDesign(currentDesign);
       document.getElementById('play-btn').onclick = togglePlay;
-      document.getElementById('step-forward-btn').onclick = stepForward;
-      document.getElementById('step-back-btn').onclick = stepBack;
-      document.getElementById('restart-btn').onclick = restart;
-      document.getElementById('skip-end-btn').onclick = skipToEnd;
+      // Old step buttons removed - play button handles everything now
       document.getElementById('timer-start').onclick = startTimer;
       document.getElementById('timer-pause').onclick = pauseTimer;
       document.getElementById('timer-finish').onclick = finishTimer;
-      document.getElementById('reset-view').onclick = () => currentDesign && centerCameraOnModel(currentDesign.cells);
-      document.getElementById('toggle-wireframe').onclick = () => {
-        wireframeMode = !wireframeMode;
-        if (currentDesign) renderDesign(currentDesign, currentStep < currentDesign.steps.length ? currentStep : null);
-      };
-
-      document.getElementById('export-btn').onclick = () => {
-        if (!currentDesign) {
-          alert('Generate a design first!');
-          return;
-        }
-        // Render at higher resolution for export
-        const originalWidth = renderer.domElement.width;
-        const originalHeight = renderer.domElement.height;
-
-        // Render the current frame
-        renderer.render(scene, camera);
-
-        // Get canvas data and download
-        const dataURL = renderer.domElement.toDataURL('image/png');
-        const link = document.createElement('a');
-        link.download = `kadu-${currentDesign.prompt.replace(/\s+/g, '-')}-${currentDesign.difficulty}.png`;
-        link.href = dataURL;
-        link.click();
-      };
       document.getElementById('tutorial-btn').onclick = showTutorial;
 
       // Fix input field - stop events from propagating to Three.js/OrbitControls
@@ -1017,9 +1757,19 @@
       // Also for speed slider
       const speedSlider = document.getElementById('speed-slider');
       const speedValue = document.getElementById('speed-value');
+      const speedEmoji = document.getElementById('speed-emoji');
       speedSlider.addEventListener('keydown', e => e.stopPropagation());
       speedSlider.addEventListener('input', () => {
-        speedValue.textContent = speedSlider.value + 'x';
+        const val = parseInt(speedSlider.value);
+        speedValue.textContent = val + 'x';
+        // Update emoji based on speed
+        if (speedEmoji) {
+          if (val <= 2) speedEmoji.textContent = '🐢';
+          else if (val <= 4) speedEmoji.textContent = '🚶';
+          else if (val <= 6) speedEmoji.textContent = '🏃';
+          else if (val <= 8) speedEmoji.textContent = '🚗';
+          else speedEmoji.textContent = '🚀';
+        }
       });
     });
   </script>

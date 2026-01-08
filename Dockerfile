@@ -14,6 +14,7 @@ RUN npm install
 # Copy application files
 COPY server.ts ./
 COPY public ./public
+COPY src ./src
 
 # Create data directory for SQLite
 RUN mkdir -p /data

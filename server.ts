@@ -4,6 +4,11 @@ import path from 'path';
 import { fileURLToPath } from 'url';
 import { randomUUID } from 'crypto';
 
+// Shape Program Compiler imports
+import { ShapeProgram, CompiledCell } from './src/shape-program/types.js';
+import { compileShapeProgram, validateShapeProgram } from './src/compiler/index.js';
+import { findTemplate, generateAbstractProgram, BUILTIN_TEMPLATES } from './src/templates/builtin.js';
+
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
@@ -37,8 +42,8 @@ db.exec(`
 `);
 
 // Gemini API configuration - Google AI Studio
-const GOOGLE_AI_API_KEY = process.env.GOOGLE_AI_API_KEY || 'AIzaSyAWafRoUF-GIk-RI8_M41vAZowQNH645t4';
-const GEMINI_MODEL = 'gemini-2.0-flash'; // Using gemini-2.0-flash model
+const GOOGLE_AI_API_KEY = process.env.GOOGLE_AI_API_KEY || 'AIzaSyAYxrvfMAnKHBjohEEQoiA2tzN0pc2oW60';
+const GEMINI_MODEL = 'gemini-2.5-flash'; // Using gemini-2.5-flash (latest, better quality)
 
 // Types
 type Orientation = 'xz' | 'xy' | 'yz';
@@ -68,9 +73,31 @@ function isClean(prompt: string): boolean {
 // GEMINI AI GENERATION (Google AI Studio)
 // ============================================
 
+// Detect style modifiers from prompt (cute, expressions, imaginative)
+function detectStyle(prompt: string): { cute: boolean; expression: string; imaginative: boolean } {
+  const p = prompt.toLowerCase();
+  return {
+    cute: /\b(cute|adorable|baby|sweet|tiny|little|chibi|kawaii|fluffy|cuddly)\b/.test(p),
+    expression: /\b(happy|smile|smiling|cheerful)\b/.test(p) ? 'happy' :
+                /\b(sleepy|tired|drowsy)\b/.test(p) ? 'sleepy' :
+                /\b(surprised|shocked|amazed)\b/.test(p) ? 'surprised' :
+                /\b(grumpy|angry|mad|fierce)\b/.test(p) ? 'grumpy' : 'neutral',
+    imaginative: /\b(magical|fantasy|whimsical|silly|funny|goofy|crazy|wild)\b/.test(p)
+  };
+}
+
 // Detect category from prompt to give AI a hint
 function detectCategory(prompt: string): string {
   const lower = prompt.toLowerCase();
+
+  // Baby animals / Cute variants (check first for priority)
+  if (/\b(puppy|puppies|kitten|kittens|bunny|bunnies|chick|chicks|duckling|cub|cubs|baby)\b/.test(lower)) {
+    return 'BABY ANIMAL (extra round body, oversized head, big eyes, stubby short legs, very cute proportions)';
+  }
+  // Plush toys
+  if (/\b(teddy|plush|stuffed|plushie)\b/.test(lower)) {
+    return 'PLUSH TOY (extra round shapes, button eyes, soft curves, stitching details)';
+  }
 
   // Animals - 4 legged
   if (/\b(dog|cat|lion|tiger|bear|horse|cow|deer|elephant|giraffe|zebra|wolf|fox|pig|sheep|goat)\b/.test(lower)) {
@@ -218,11 +245,56 @@ WHAT NOT TO DO:
 - Don't make symmetric blobs - add distinctive features
 - Don't ignore the prompt - match the requested subject
 
+CUTENESS & PERSONALITY (for cute/baby/adorable requests):
+- EYES are critical for cuteness - make them LARGE (2-3 cells each, at head height)
+- Baby proportions: BIGGER head (30% of body), SHORTER legs, ROUNDER body
+- Add rosy cheeks: small cell clusters beside eyes for charm
+- Ears should be expressive: pointed UP for alert, floppy for relaxed
+- Create slight asymmetry for personality (one ear up, tilted head)
+- Tails can show emotion: curled UP = happy, droopy = sad
+
+FACIAL FEATURES (if creature has a face):
+- Eyes: Place at z=head_height-1, separated by 2-3 cells horizontally (x=±1)
+- Nose: 1 cell below eyes, centered at x=0
+- Mouth: 1-2 cells below nose, curve for expression
+- Keep eye area as HOLLOW/DISTINCT cells so eyes stand out from face
+
 OUTPUT FORMAT (JSON array only):
 [{"x":0,"y":0,"z":0},{"x":1,"y":0,"z":0},...]`;
 
   const maxRetries = 2;
   let lastError: string = '';
+
+  // Detect style modifiers for enhanced prompting
+  const style = detectStyle(prompt);
+
+  // Build dynamic style hints based on detected modifiers
+  let styleHints = '';
+  if (style.cute) {
+    styleHints += '\n- Make it ADORABLE: oversized eyes, round features, baby proportions (big head, short legs)';
+  }
+  if (style.imaginative) {
+    styleHints += '\n- Be CREATIVE: add unexpected details, exaggerate features, make it whimsical and fun';
+  }
+  if (style.expression !== 'neutral') {
+    const expressionGuide: Record<string, string> = {
+      happy: 'upturned mouth, bright wide eyes, perked up ears',
+      sleepy: 'small/closed eyes, relaxed droopy features',
+      surprised: 'very wide eyes, small open mouth, raised ears',
+      grumpy: 'furrowed brow, downturned mouth, flattened ears'
+    };
+    styleHints += `\n- EXPRESSION: ${style.expression} (${expressionGuide[style.expression]})`;
+  }
+
+  const dynamicReminder = `REMEMBER:
+1. SOLID: Fill bodies completely, not skeletal outlines
+2. RECOGNIZABLE: Distinctive silhouette unique to this creature
+3. PROPERLY ORIENTED: Correct perspective for the category
+4. EXPRESSIVE: Add personality through eyes, mouth, posture${styleHints}
+OUTPUT JSON ARRAY NOW:`;
+
+  // Higher temperature for cute/imaginative = more creative outputs
+  const baseTemp = (style.cute || style.imaginative) ? 0.85 : 0.7;
 
   for (let attempt = 0; attempt <= maxRetries; attempt++) {
     try {
@@ -233,11 +305,11 @@ OUTPUT FORMAT (JSON array only):
         await new Promise(resolve => setTimeout(resolve, delay));
       }
 
-      console.log(`Generating with Gemini AI: "${prompt}" (${difficulty})${attempt > 0 ? ` [retry ${attempt}]` : ''}`);
+      console.log(`Generating with Gemini AI: "${prompt}" (${difficulty})${attempt > 0 ? ` [retry ${attempt}]` : ''}${style.cute ? ' [CUTE MODE]' : ''}${style.imaginative ? ' [IMAGINATIVE]' : ''}`);
 
-      // Add timeout controller (15 second timeout)
+      // Add timeout controller (45 second timeout for Gemini 2.5)
       const controller = new AbortController();
-      const timeoutId = setTimeout(() => controller.abort(), 15000);
+      const timeoutId = setTimeout(() => controller.abort(), 45000);
 
       const response = await fetch(
         `https://generativelanguage.googleapis.com/v1beta/models/${GEMINI_MODEL}:generateContent?key=${GOOGLE_AI_API_KEY}`,
@@ -250,12 +322,11 @@ OUTPUT FORMAT (JSON array only):
               parts: [{ text: `${systemPrompt}\n\nCREATE: "${prompt}"
 DIFFICULTY: ${difficulty} (exactly ${pieceRange} pieces)
 CATEGORY HINT: ${detectCategory(prompt)}
-REMEMBER: Make it SOLID (not skeletal), RECOGNIZABLE (distinctive silhouette), and PROPERLY ORIENTED.
-OUTPUT JSON ARRAY NOW:` }]
+${dynamicReminder}` }]
             }],
             generationConfig: {
-              temperature: 0.7 + (attempt * 0.1), // Slightly increase temperature on retries
-              maxOutputTokens: 4096,
+              temperature: baseTemp + (attempt * 0.1), // Increase temperature on retries
+              maxOutputTokens: 8192,
             }
           })
         }
@@ -283,16 +354,49 @@ OUTPUT JSON ARRAY NOW:` }]
       text = text.replace(/"x:/g, '"x":');
       text = text.replace(/"z:/g, '"z":');
 
-      let cells: Cell[];
+      let cells: Cell[] = [];
+      let parseSucceeded = false;
+
       try {
         cells = JSON.parse(text);
+        parseSucceeded = true;
       } catch (parseError) {
         console.error('JSON parse error, trying to extract valid portion');
-        // Try to find and extract just the array portion
-        const match = text.match(/\[[\s\S]*\]/);
-        if (match) {
-          cells = JSON.parse(match[0]);
-        } else {
+        // Try multiple extraction strategies
+
+        // Strategy 1: Find the first complete JSON array (non-greedy)
+        const match1 = text.match(/\[(?:[^\[\]]|\[(?:[^\[\]]|\[[^\[\]]*\])*\])*\]/);
+        if (match1) {
+          try {
+            cells = JSON.parse(match1[0]);
+            parseSucceeded = true;
+          } catch (e) {}
+        }
+
+        // Strategy 2: Try greedy match if non-greedy failed
+        if (!parseSucceeded) {
+          const match2 = text.match(/\[[\s\S]*\]/);
+          if (match2) {
+            try {
+              cells = JSON.parse(match2[0]);
+              parseSucceeded = true;
+            } catch (e) {}
+          }
+        }
+
+        // Strategy 3: Try to find array between specific markers
+        if (!parseSucceeded) {
+          const match3 = text.match(/(?:OUTPUT|RESULT|ANSWER|CREATE|JSON)[:\s]*(\[[\s\S]*?\])/i);
+          if (match3) {
+            try {
+              cells = JSON.parse(match3[1]);
+              parseSucceeded = true;
+            } catch (e) {}
+          }
+        }
+
+        if (!parseSucceeded) {
+          console.error('Could not extract JSON array from response:', text.substring(0, 200));
           lastError = 'JSON parse error';
           continue; // Retry
         }
@@ -324,7 +428,7 @@ OUTPUT JSON ARRAY NOW:` }]
     } catch (error: any) {
       if (error.name === 'AbortError') {
         lastError = 'timeout';
-        console.error(`Gemini API timeout (15s)${attempt < maxRetries ? ' - will retry' : ''}`);
+        console.error(`Gemini API timeout (45s)${attempt < maxRetries ? ' - will retry' : ''}`);
       } else {
         lastError = error.message || 'unknown error';
         console.error('Gemini AI error:', error);
@@ -334,6 +438,211 @@ OUTPUT JSON ARRAY NOW:` }]
   }
 
   console.error(`Gemini AI failed after ${maxRetries + 1} attempts: ${lastError}`);
+  return null;
+}
+
+// ============================================
+// SHAPE PROGRAM AI GENERATION
+// ============================================
+
+const SHAPE_PROGRAM_PROMPT = `You are a 3D shape program generator for Kadu, a children's building toy game.
+
+OUTPUT FORMAT:
+You must output ONLY valid JSON conforming to the Shape Program schema. No explanations, no markdown.
+
+SHAPE PROGRAM SCHEMA:
+{
+  "version": "1.0",
+  "name": "<Name of the model>",
+  "parts": [
+    {
+      "id": "<unique_part_id>",
+      "ops": [<array of operations>]
+    }
+  ],
+  "assembly": { "strategy": "foundationFirst" }
+}
+
+AVAILABLE OPERATIONS:
+
+1. FILL OPERATIONS (additive):
+   {"op": "fillRect", "z": 0, "x0": 0, "y0": 0, "w": 10, "h": 5}
+   {"op": "fillBox", "x0": 0, "y0": 0, "z0": 0, "w": 5, "h": 3, "d": 4}
+   {"op": "fillEllipsoid", "cx": 0, "cy": 0, "cz": 5, "rx": 3, "ry": 2, "rz": 4}
+   {"op": "fillCylinderZ", "cx": 0, "cy": 0, "z0": 0, "height": 5, "radius": 2}
+   {"op": "fillPolyline", "points": [{"x":0,"y":0,"z":0},{"x":5,"y":0,"z":3}], "thickness": 1}
+
+2. CUT OPERATIONS (subtractive):
+   {"op": "cutRect", "z": 2, "x0": 1, "y0": 1, "w": 3, "h": 2}
+   {"op": "cutBox", "x0": 1, "y0": 1, "z0": 1, "w": 2, "h": 2, "d": 2}
+   {"op": "cutEllipsoid", "cx": 0, "cy": 0, "cz": 3, "rx": 1, "ry": 1, "rz": 2}
+
+COORDINATE SYSTEM:
+- X = left/right (width)
+- Y = front/back (depth)
+- Z = up/down (height), Z=0 is ground
+- Keep coordinates within: x,y in [-12, 12], z in [0, 15]
+
+BUILD STRATEGY FOR CREATURES/OBJECTS:
+
+4-LEGGED ANIMALS (dog, cat, lion, horse):
+- Body: fillEllipsoid at z=2-5 (horizontal, longer in x)
+- Head: smaller fillEllipsoid connected to body
+- Legs: 4 fillCylinderZ at corners, starting z=0
+- Tail: fillPolyline from back of body
+
+BIRDS (eagle, parrot, penguin):
+- Body: fillEllipsoid (vertical or angled)
+- Wings: fillBox on sides
+- Beak: small fillBox in front
+- Tail: fillBox behind
+- Legs: 2 fillCylinderZ at z=0
+
+VEHICLES (car, truck, bus):
+- Wheels: 4 fillCylinderZ at z=0
+- Body: fillBox sitting on wheels
+- Cabin: smaller fillBox on top
+
+BUILDINGS (house, castle, tower):
+- Base: fillBox for walls, use cutBox for windows/doors
+- Roof: series of fillRect/fillBox decreasing as z increases
+
+SIZE GUIDELINES BY DIFFICULTY:
+- Easy: ~30-50 cells total, simple shapes
+- Medium: ~60-100 cells, moderate detail
+- Hard: ~100-150 cells, complex shapes
+
+OUTPUT JSON ONLY. No explanations. No markdown code blocks.`;
+
+async function generateShapeProgramWithGemini(
+  prompt: string,
+  difficulty: Difficulty
+): Promise<ShapeProgram | null> {
+  if (!GOOGLE_AI_API_KEY) return null;
+
+  const sizeHint = {
+    easy: { cells: "30-50", maxDim: 8 },
+    medium: { cells: "60-100", maxDim: 10 },
+    hard: { cells: "100-150", maxDim: 14 }
+  }[difficulty];
+
+  const style = detectStyle(prompt);
+  let styleHints = "";
+  if (style.cute) {
+    styleHints += "\n- Make proportions CUTE: bigger head, rounder body, shorter legs";
+  }
+  if (style.imaginative) {
+    styleHints += "\n- Be CREATIVE: add fun details, exaggerate features";
+  }
+
+  const category = detectCategory(prompt);
+
+  const userPrompt = `CREATE SHAPE PROGRAM FOR: "${prompt}"
+DIFFICULTY: ${difficulty}
+TARGET CELLS: ${sizeHint.cells}
+MAX DIMENSION: ${sizeHint.maxDim}
+CATEGORY HINT: ${category}
+${styleHints}
+
+OUTPUT VALID JSON SHAPE PROGRAM NOW:`;
+
+  const maxRetries = 1; // Reduced from 2 for faster response
+  let lastError = '';
+
+  for (let attempt = 0; attempt <= maxRetries; attempt++) {
+    if (attempt > 0) {
+      const delay = 500; // Reduced from 1000ms
+      console.log(`Retrying Shape Program (attempt ${attempt + 1}/${maxRetries + 1}) after ${delay}ms...`);
+      await new Promise(resolve => setTimeout(resolve, delay));
+    }
+
+    console.log(`Generating Shape Program: "${prompt}" (${difficulty})${attempt > 0 ? ` [retry ${attempt}]` : ''}`);
+
+    try {
+      const controller = new AbortController();
+      const timeoutId = setTimeout(() => controller.abort(), 25000); // Reduced from 45s
+
+      const response = await fetch(
+        `https://generativelanguage.googleapis.com/v1beta/models/${GEMINI_MODEL}:generateContent?key=${GOOGLE_AI_API_KEY}`,
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          signal: controller.signal,
+          body: JSON.stringify({
+            contents: [{
+              parts: [{ text: `${SHAPE_PROGRAM_PROMPT}\n\n${userPrompt}` }]
+            }],
+            generationConfig: {
+              temperature: 0.7 + (attempt * 0.1),
+              maxOutputTokens: 4096,
+            }
+          })
+        }
+      );
+
+      clearTimeout(timeoutId);
+
+      if (!response.ok) {
+        const errorText = await response.text();
+        lastError = `API error ${response.status}`;
+        console.error('Shape Program API error:', response.status, errorText);
+        continue;
+      }
+
+      const data = await response.json();
+      let text = data.candidates?.[0]?.content?.parts?.[0]?.text || '';
+
+      // Clean up response - remove markdown code blocks
+      text = text.replace(/```json\n?/g, '').replace(/```\n?/g, '').trim();
+
+      // Try to parse as Shape Program
+      let program: ShapeProgram;
+      try {
+        program = JSON.parse(text);
+      } catch (e) {
+        // Try to extract JSON object
+        const match = text.match(/\{[\s\S]*\}/);
+        if (match) {
+          try {
+            program = JSON.parse(match[0]);
+          } catch (e2) {
+            console.error('Shape Program JSON parse error');
+            lastError = 'JSON parse error';
+            continue;
+          }
+        } else {
+          lastError = 'No JSON found';
+          continue;
+        }
+      }
+
+      // Validate the shape program
+      const validation = validateShapeProgram(program);
+      if (!validation.valid) {
+        console.error('Shape Program validation failed:', validation.errors);
+        lastError = 'Validation failed';
+        continue;
+      }
+
+      // Add metadata
+      program.prompt = prompt;
+      program.difficulty = difficulty;
+
+      console.log(`Shape Program generated for "${prompt}" with ${program.parts.length} parts`);
+      return program;
+
+    } catch (error: any) {
+      if (error.name === 'AbortError') {
+        lastError = 'timeout';
+        console.error('Shape Program API timeout');
+      } else {
+        lastError = error.message || 'unknown error';
+        console.error('Shape Program error:', error);
+      }
+    }
+  }
+
+  console.error(`Shape Program failed after ${maxRetries + 1} attempts: ${lastError}`);
   return null;
 }
 
@@ -2295,10 +2604,14 @@ const templates: Record<string, (d: Difficulty, s: number) => Cell[]> = {
   // Animals
   lion: generateLion,
   cat: generateLion,
+  kitten: generateLion,  // cute baby cat
   tiger: generateLion,
   // Dogs - use proper dog generator
   dog: generateDog,
   puppy: generateDog,
+  'teddy bear': generateDog,  // similar round shape
+  teddy: generateDog,
+  plush: generateDog,
   bulldog: generateBulldog,
   'french bulldog': generateBulldog,
   frenchie: generateBulldog,
@@ -2306,6 +2619,8 @@ const templates: Record<string, (d: Difficulty, s: number) => Cell[]> = {
   // Other animals
   bear: generateDog,  // bear similar body to dog
   bird: generateBird,
+  chick: generateBird,  // cute baby bird
+  duckling: generateBird,
   eagle: generateBird,
   parrot: generateBird,
   robin: generateBird,
@@ -2403,13 +2718,14 @@ function classifyPrompt(prompt: string): (d: Difficulty, s: number) => Cell[] {
 // API ROUTES
 // ============================================
 
-// Generate - now with AI support!
+// Generate - now with Shape Program Compiler!
 app.post('/api/generate', async (req: Request, res: Response) => {
-  const { prompt, difficulty, seed, useAI } = req.body as {
+  const { prompt, difficulty, seed, useAI, useShapeProgram } = req.body as {
     prompt: string;
     difficulty: Difficulty;
     seed?: number;
     useAI?: boolean;
+    useShapeProgram?: boolean;  // New flag to enable/disable shape programs
   };
 
   if (!prompt || !difficulty) {
@@ -2426,21 +2742,77 @@ app.post('/api/generate', async (req: Request, res: Response) => {
   }
 
   let cells: Cell[] = [];
+  let steps: Cell[] = [];
   let aiGenerated = false;
+  let shapeProgramUsed = false;
 
-  // Check if we have a known template for this prompt
-  const lowerPrompt = prompt.toLowerCase();
-  const hasTemplate = lowerPrompt !== 'surprise me' && classifyPrompt(prompt) !== generateAbstract;
+  // ============================================
+  // STRATEGY 1: Try Built-in Shape Program Template (FAST - no AI call)
+  // Only use for "easy" difficulty - medium/hard should use AI for more complexity
+  // ============================================
+  if (cells.length === 0 && useShapeProgram !== false && difficulty === 'easy') {
+    const template = findTemplate(prompt);
+    if (template) {
+      try {
+        const compiled = compileShapeProgram(template);
+        if (compiled.cells.length > 0) {
+          cells = compiled.cells.map(c => ({
+            x: c.x,
+            y: c.y,
+            z: c.z,
+            orientation: c.orientation
+          }));
+          steps = compiled.steps.map(c => ({
+            x: c.x,
+            y: c.y,
+            z: c.z,
+            orientation: c.orientation
+          }));
+          shapeProgramUsed = true;
+          console.log(`Built-in Shape Program used for "${prompt}": ${cells.length} cells`);
+        }
+      } catch (error: any) {
+        console.error('Built-in Shape Program failed:', error.message);
+      }
+    }
+  }
 
-  // For known templates, use procedural (better quality)
-  // For unknown prompts, try AI first
-  if (hasTemplate) {
-    // Use procedural for known templates (lion, cat, car, etc.)
-    const generator = classifyPrompt(prompt);
-    const actualSeed = seed || Date.now();
-    cells = generator(difficulty, actualSeed);
-  } else if (useAI !== false) {
-    // Try AI for unknown/custom prompts
+  // ============================================
+  // STRATEGY 2: Try AI Shape Program Compiler
+  // ============================================
+  if (cells.length === 0 && useShapeProgram !== false && useAI !== false) {
+    // Try AI Shape Program generation
+    const shapeProgram = await generateShapeProgramWithGemini(prompt, difficulty);
+    if (shapeProgram) {
+      try {
+        const compiled = compileShapeProgram(shapeProgram);
+        if (compiled.cells.length > 0) {
+          cells = compiled.cells.map(c => ({
+            x: c.x,
+            y: c.y,
+            z: c.z,
+            orientation: c.orientation
+          }));
+          steps = compiled.steps.map(c => ({
+            x: c.x,
+            y: c.y,
+            z: c.z,
+            orientation: c.orientation
+          }));
+          aiGenerated = true;
+          shapeProgramUsed = true;
+          console.log(`Shape Program compiled: ${cells.length} cells, ${compiled.stats.partsCompiled} parts`);
+        }
+      } catch (error: any) {
+        console.error('Shape Program compilation failed:', error.message);
+      }
+    }
+  }
+
+  // ============================================
+  // STRATEGY 3: Fallback to raw coordinate AI (skip if Shape Program was attempted)
+  // ============================================
+  if (cells.length === 0 && useAI !== false && useShapeProgram === false) {
     const aiCells = await generateWithGeminiAI(prompt, difficulty);
     if (aiCells && aiCells.length > 0) {
       cells = aiCells;
@@ -2448,18 +2820,58 @@ app.post('/api/generate', async (req: Request, res: Response) => {
     }
   }
 
-  // Final fallback to abstract if nothing worked
+  // ============================================
+  // STRATEGY 4: Fallback to old procedural templates
+  // ============================================
   if (cells.length === 0) {
-    const actualSeed = seed || Date.now();
-    cells = generateAbstract(difficulty, actualSeed);
+    const lowerPrompt = prompt.toLowerCase();
+    const templateGenerator = classifyPrompt(prompt);
+    const hasTemplate = lowerPrompt !== 'surprise me' && templateGenerator !== generateAbstract;
+
+    if (hasTemplate) {
+      const actualSeed = seed || Date.now();
+      cells = templateGenerator(difficulty, actualSeed);
+    }
   }
 
-  cells = ensureConnected(cells);
-  cells = groundCells(cells);
-  cells = centerCells(cells);
-  cells = assignOrientations(cells); // Add orientations for proper interlocking
+  // ============================================
+  // STRATEGY 5: Final fallback to abstract
+  // ============================================
+  if (cells.length === 0) {
+    // Try abstract Shape Program first
+    const abstractProgram = generateAbstractProgram(difficulty);
+    try {
+      const compiled = compileShapeProgram(abstractProgram);
+      if (compiled.cells.length > 0) {
+        cells = compiled.cells.map(c => ({
+          x: c.x,
+          y: c.y,
+          z: c.z,
+          orientation: c.orientation
+        }));
+        steps = compiled.steps.map(c => ({
+          x: c.x,
+          y: c.y,
+          z: c.z,
+          orientation: c.orientation
+        }));
+        shapeProgramUsed = true;
+      }
+    } catch (error: any) {
+      // Last resort: old abstract generator
+      const actualSeed = seed || Date.now();
+      cells = generateAbstract(difficulty, actualSeed);
+    }
+  }
 
-  const steps = generateSteps(cells);
+  // Post-processing if not using Shape Program (old path does its own processing)
+  if (!shapeProgramUsed) {
+    cells = ensureConnected(cells);
+    cells = groundCells(cells);
+    cells = centerCells(cells);
+    cells = assignOrientations(cells);
+    steps = generateSteps(cells);
+  }
 
   // Calculate bounding box
   const bbox = {
