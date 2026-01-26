@@ -2,7 +2,7 @@
 
 A kid-friendly 3D building toy game where players assemble colorful Kadu pieces to create models. Features AI-powered design generation, physics-based animations, and a structured Shape Program compiler for reliable model generation.
 
-**Live Demo**: https://kadu-build-game-o4bzaktxra-uc.a.run.app
+**Live Demo**: https://kadu-build-game-770045679065.us-central1.run.app
 
 ![Kadu Build Game](image.png)
 
