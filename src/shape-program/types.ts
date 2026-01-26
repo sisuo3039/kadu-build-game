@@ -89,6 +89,71 @@ export interface PlaceCellsOp {
   cells: Point3D[];
 }
 
+// === NEW ORGANIC SHAPE OPERATIONS ===
+
+/**
+ * Fill with 3D Perlin noise for organic, natural-looking shapes
+ */
+export interface FillNoiseOp {
+  op: "fillNoise";
+  cx: number;      // Center X
+  cy: number;      // Center Y
+  cz: number;      // Center Z
+  radius: number;  // Base radius
+  noiseScale: number;  // Noise frequency (0.1-0.5 typical)
+  threshold: number;   // Fill threshold (0.3-0.7 typical)
+  seed?: number;       // Optional seed for reproducibility
+}
+
+/**
+ * Fill a blob shape using metaballs (smooth organic shapes)
+ */
+export interface FillMetaballsOp {
+  op: "fillMetaballs";
+  centers: Point3D[];  // Metaball centers
+  radii: number[];     // Radius for each metaball
+  threshold: number;   // Isosurface threshold (1.0 typical)
+}
+
+/**
+ * Add spikes/protrusions to existing geometry
+ */
+export interface AddSpikesOp {
+  op: "addSpikes";
+  baseCenter: Point3D;
+  baseRadius: number;
+  spikeCount: number;
+  spikeHeight: number;
+  spikeRadius: number;
+  distribution: "random" | "radial" | "top";
+}
+
+/**
+ * Erode shape - remove outer layer cells
+ */
+export interface ErodeOp {
+  op: "erode";
+  iterations: number;
+}
+
+/**
+ * Dilate shape - add cells around existing ones
+ */
+export interface DilateOp {
+  op: "dilate";
+  iterations: number;
+}
+
+/**
+ * Add surface texture/bumps
+ */
+export interface AddTextureOp {
+  op: "addTexture";
+  style: "bumpy" | "ridged" | "spotted" | "striped";
+  intensity: number;  // 0.0-1.0
+  scale: number;      // Pattern scale
+}
+
 // === CUT OPERATIONS (subtractive) ===
 
 export interface CutRectOp {
@@ -167,12 +232,13 @@ export interface DifferenceOp {
 
 // === UNION OF ALL OPERATIONS ===
 
-export type FillOp = FillRectOp | FillBoxOp | FillEllipsoidOp | FillCylinderZOp | FillPolylineOp | PlaceCellsOp;
+export type FillOp = FillRectOp | FillBoxOp | FillEllipsoidOp | FillCylinderZOp | FillPolylineOp | PlaceCellsOp | FillNoiseOp | FillMetaballsOp;
+export type ModifyOp = AddSpikesOp | ErodeOp | DilateOp | AddTextureOp;
 export type CutOp = CutRectOp | CutBoxOp | CutEllipsoidOp | CutCylinderZOp;
 export type TransformOp = TranslateOp | MirrorOp | Rotate90Op;
 export type BooleanOp = UnionOp | DifferenceOp;
 
-export type ShapeOp = FillOp | CutOp | TransformOp | BooleanOp;
+export type ShapeOp = FillOp | CutOp | ModifyOp | TransformOp | BooleanOp;
 
 // === CONSTRAINTS ===
 
@@ -258,7 +324,11 @@ export interface CompilerOutput {
 // === TYPE GUARDS ===
 
 export function isFillOp(op: ShapeOp): op is FillOp {
-  return ["fillRect", "fillBox", "fillEllipsoid", "fillCylinderZ", "fillPolyline", "placeCells"].includes(op.op);
+  return ["fillRect", "fillBox", "fillEllipsoid", "fillCylinderZ", "fillPolyline", "placeCells", "fillNoise", "fillMetaballs"].includes(op.op);
+}
+
+export function isModifyOp(op: ShapeOp): op is ModifyOp {
+  return ["addSpikes", "erode", "dilate", "addTexture"].includes(op.op);
 }
 
 export function isCutOp(op: ShapeOp): op is CutOp {

@@ -42,7 +42,7 @@ db.exec(`
 `);
 
 // Gemini API configuration - Google AI Studio
-const GOOGLE_AI_API_KEY = process.env.GOOGLE_AI_API_KEY || 'AIzaSyAYxrvfMAnKHBjohEEQoiA2tzN0pc2oW60';
+const GOOGLE_AI_API_KEY = process.env.GOOGLE_AI_API_KEY || 'AIzaSyARNs76SAZLghnJzsjVNwPFtfMVnHyKL5E';
 const GEMINI_MODEL = 'gemini-2.5-flash'; // Using gemini-2.5-flash (latest, better quality)
 
 // Types
@@ -476,6 +476,17 @@ AVAILABLE OPERATIONS:
    {"op": "cutRect", "z": 2, "x0": 1, "y0": 1, "w": 3, "h": 2}
    {"op": "cutBox", "x0": 1, "y0": 1, "z0": 1, "w": 2, "h": 2, "d": 2}
    {"op": "cutEllipsoid", "cx": 0, "cy": 0, "cz": 3, "rx": 1, "ry": 1, "rz": 2}
+
+3. ORGANIC OPERATIONS (for natural, expressive shapes):
+   {"op": "fillNoise", "cx": 0, "cy": 0, "cz": 5, "radius": 4, "noiseScale": 0.3, "threshold": 0.5}
+   - Creates organic blob-like shapes with natural variation
+   - Great for: tree canopies, clouds, furry animals, rocky terrain
+   - noiseScale: 0.1-0.5 (lower = smoother blobs, higher = rougher)
+   - threshold: 0.3-0.7 (lower = larger volume, higher = smaller volume)
+   
+   {"op": "fillMetaballs", "centers": [{"x":0,"y":0,"z":3},{"x":2,"y":0,"z":4}], "radii": [2, 1.5], "threshold": 1.0}
+   - Creates smooth organic blobs that merge together
+   - Great for: cartoon bodies, slimes, merged organic forms
 
 COORDINATE SYSTEM:
 - X = left/right (width)

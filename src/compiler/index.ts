@@ -22,7 +22,12 @@ import {
   isFillOp,
   isCutOp,
   isTransformOp,
-  isBooleanOp
+  isBooleanOp,
+  isModifyOp,
+  AddSpikesOp,
+  ErodeOp,
+  DilateOp,
+  AddTextureOp
 } from '../shape-program/types.js';
 
 import {
@@ -32,6 +37,12 @@ import {
   compileFillCylinderZ,
   compileFillPolyline,
   compilePlaceCells,
+  compileFillNoise,
+  compileFillMetaballs,
+  compileAddSpikes,
+  compileErode,
+  compileDilate,
+  compileAddTexture,
   compileCutRect,
   compileCutBox,
   compileCutEllipsoid,
@@ -206,6 +217,12 @@ function compileOp(op: ShapeOp, current: CellSet, grid: GridConfig): CellSet {
       case "placeCells":
         newCells = compilePlaceCells(op);
         break;
+      case "fillNoise":
+        newCells = compileFillNoise(op);
+        break;
+      case "fillMetaballs":
+        newCells = compileFillMetaballs(op);
+        break;
       default:
         throw new Error(`Unknown fill operation: ${(op as any).op}`);
     }
@@ -226,6 +243,24 @@ function compileOp(op: ShapeOp, current: CellSet, grid: GridConfig): CellSet {
         return compileCutCylinderZ(current, op);
       default:
         throw new Error(`Unknown cut operation: ${(op as any).op}`);
+    }
+  }
+
+  // Modify operations (operate on current cells)
+  if (isModifyOp(op)) {
+    switch (op.op) {
+      case "erode":
+        return compileErode(current, op as ErodeOp);
+      case "dilate":
+        return compileDilate(current, op as DilateOp);
+      case "addTexture":
+        return compileAddTexture(current, op as AddTextureOp);
+      case "addSpikes": {
+        const newCells = compileAddSpikes(op as AddSpikesOp);
+        return setUnion(current, newCells);
+      }
+      default:
+        throw new Error(`Unknown modify operation: ${(op as any).op}`);
     }
   }
 
